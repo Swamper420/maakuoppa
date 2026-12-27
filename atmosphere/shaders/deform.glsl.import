@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://xo8dcgkah6nx"
+path="res://.godot/imported/deform.glsl-85b414b54ecb4e74f5eb2a90ffb59a0a.res"
+
+[deps]
+
+source_file="res://atmosphere/shaders/deform.glsl"
+dest_files=["res://.godot/imported/deform.glsl-85b414b54ecb4e74f5eb2a90ffb59a0a.res"]
+
+[params]
+

@@ -70,6 +70,9 @@ hole_depth(pos: Vector3) -> float                     # how much is missing at t
 add_track(pos, dir, weight, who: StringName)          # who "pekka|machine"; logical track, kept regardless of gfx settings
 tracks_near(pos, radius, who := &"pekka") -> Array[Dictionary]  # {pos, dir, age, strength 0..1}, strength fades with snowfall
 clear_tracks()
+set_hour(h) ;  pile(pos, radius, height)              # clock 20..30 every frame; snow heaped up, for burying
+powder(pos, dir, amount) ;  sift(pos, seconds) ;  steam(pos_or_node, dir, seconds, dark := false)   # dir carries the speed
+add_searchlight(node, half_angle, range) / remove_searchlight(node) ;  lidar_fan(node, on, half_angle, range)   # radians, along -Z
 light_at(pos: Vector3) -> float                       # 0 dark .. 1 in a searchlight; for hands, fear and lidar-free sight
 
 # ---------------------------------------------------------------- Player (Pekka)
@@ -161,6 +164,14 @@ Declared in `project.godot` (integrator only; ask). `atmo_wind` vec4: `.x` = win
 `lidar_a`, `lidar_b` mat4: written by Atmosphere, read only through `res://atmosphere/lidar.gdshaderinc`.
 Solid surfaces outdoors (trunks, rocks, buildings, dugout roof, wrecks) show the lidar grid: `#include "res://atmosphere/lidar.gdshaderinc"`, then
 `EMISSION += lidar_glow(world_position, world_normal);` in `fragment()` only.
+
+### Light levels
+The Mobile renderer keeps light in 10 bits, clamped at 2.0, tone mapped with AgX at exposure 0.85. In linear light snow is about 0.15 under cloud, 0.3 to 0.4 in
+moonlight, 1 to 2 in a searchlight; lamp faces 1 to 2. Unshaded paper and panels want 0.3 to 0.5. Judge brightness only with Atmosphere loaded. Ambient light
+is not darkened in the dugout, so materials in there carry their own occlusion.
+
+### Marks in the snow
+Atmosphere draws none by itself. Whoever lands a foot, bolt, item or body calls `stamp()` and `powder()`, and machines and Pekka also `add_track()`.
 
 ### Dugout geometry
 Site `dugout` is level ground; origin above the middle of the room, −Z is where the slit looks. World lowers its land under

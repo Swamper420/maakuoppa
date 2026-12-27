@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dutyua4nqm7ql"
+path="res://.godot/imported/stereo_copy.glsl-c9ad294d388b1853be0d45680e123a86.res"
+
+[deps]
+
+source_file="res://atmosphere/test/stereo_copy.glsl"
+dest_files=["res://.godot/imported/stereo_copy.glsl-c9ad294d388b1853be0d45680e123a86.res"]
+
+[params]
+

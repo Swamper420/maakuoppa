@@ -1,6 +1,6 @@
 shader_type spatial;
 // Trees near the eye, built from cards with scanned twigs. From biathlon-vr (MIT, same author), with wind and lidar of this game.
-// COLOR: light that reaches this part of the crown, sway, 1 on needles and 0 on bark, spare.
+// COLOR: light that reaches this part of the crown, sway, 1 on needles and 0 on bark, thickness of a snow pillow or 0.
 // INSTANCE_CUSTOM: snow load, hue, kind, spare.
 // bake_mode writes the impostors of world/test/bake_trees.gd instead of shading.
 render_mode specular_disabled, cull_disabled;
@@ -16,6 +16,7 @@ varying vec3 world;
 varying flat vec4 tree;
 varying float leaf;
 varying float melt;
+varying float pillow;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
@@ -39,6 +40,7 @@ void vertex() {
 		world = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 	}
 	tree = INSTANCE_CUSTOM;
+	pillow = COLOR.a;
 }
 
 void fragment() {
@@ -53,11 +55,17 @@ void fragment() {
 	// Snow lies on the upper side only.
 	vec3 up = (VIEW_MATRIX * vec4(0., 1., 0., 0.)).xyz;
 	float level = dot(normal, up);
-	float edge = mix(.74, .30, load);
+	float edge = mix(.80, .42, load);
 	float snow = smoothstep(edge - .07, edge + .07, shape.b) * smoothstep(.08, .34, level) * leaf;
 	float alpha = max(needles.a, snow);
+	if (pillow > .01) {
+		// The rim of a pillow frays: snow holds longest where the needles are dense.
+		float fray = texture(branch_shape, UV * vec2(3., 2.3)).b * .5 + shape.b * .5;
+		snow = smoothstep(.0, .10, pillow - mix(.86, .34, load) + (fray - .40) * .75);
+		alpha = snow;
+	}
 	vec3 slope = vec3(shape.xy * 2. - 1., 0.);
-	vec3 bent = normalize(normal + (TANGENT * slope.x + BINORMAL * slope.y) * mix(.9, .75, leaf) * (FRONT_FACING ? 1. : -1.));
+	vec3 bent = normalize(normal + (TANGENT * slope.x + BINORMAL * slope.y) * mix(.9, pillow > .01 ? .30 : .75, leaf) * (FRONT_FACING ? 1. : -1.));
 	float mip = textureQueryLod(branch_color, UV).x;
 	// Thin needles fade out in smaller mipmaps. Keep their coverage.
 	alpha *= 1. + max(0., mip) * .28;
@@ -81,7 +89,7 @@ void fragment() {
 		ALBEDO = vec3(0.);
 		AO = 0.;
 		vec3 facing = (INV_VIEW_MATRIX * vec4(bent, 0.)).xyz;
-		vec3 data = vec3(dot(facing, bake_right) * .5 + .5, facing.y * .5 + .5, clamp(shape.b * smoothstep(-.05, .35, level) * leaf, 0., 1.));
+		vec3 data = vec3(dot(facing, bake_right) * .5 + .5, facing.y * .5 + .5, clamp((pillow > .01 ? .95 : shape.b * .9) * smoothstep(-.05, .35, level) * leaf, 0., 1.));
 		vec3 plain = needles.rgb * mix(.45, 1., COLOR.r);
 		EMISSION = bake_mode == 1 ? plain : pow(data, vec3(2.2));
 	}

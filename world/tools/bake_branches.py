@@ -10,6 +10,7 @@ Grown out of tools/bake_branches.py of biathlon-vr (MIT, same author).
 import math, pathlib, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+from scipy import ndimage
 
 W, H, STRIP = 448, 1024, 128
 rng = np.random.default_rng(5)
@@ -24,14 +25,26 @@ def load(folder, twigs):
         return Image.open(path if path.exists() else folder / f"{name}.jpg")
     color, alpha, normal = part("twig_diff").convert("RGB"), part("twig_alpha").convert("L"), part("twig_nor_gl").convert("RGB")
     out = []
+    alpha = alpha.point(lambda v: v if v > 20 else 0)
     for l, t, r, b, x, y, lean in twigs:
         reach = int(max(y - t, x - l, r - x) * 1.05)
         size = reach * 2
         box = (x - reach, y - reach, x + reach, y + reach)
+        # Only the twig itself: the scan has other things in the corners of the crop.
+        cut = np.asarray(alpha.crop((l, t, r, b)))
+        parts, _ = ndimage.label(cut > 90)
+        sizes = np.bincount(parts.ravel())
+        sizes[0] = 0
+        keep = parts[min(y - t, b - t - 1) - 14:min(y - t, b - t - 1), max(x - l - 12, 0):x - l + 12]
+        own = np.bincount(keep[keep > 0], minlength=2).argmax() if (keep > 0).any() else sizes.argmax()
+        cut = np.where(ndimage.binary_dilation(parts == own, iterations=3), cut, 0).astype(np.uint8)
         a = Image.new("L", (size, size))
-        a.paste(alpha.crop((l, t, r, b)), (l - x + reach, t - y + reach))
+        a.paste(Image.fromarray(cut), (l - x + reach, t - y + reach))
         out.append(tuple(im.rotate(lean, Image.BICUBIC) for im in (color.crop(box), a, normal.crop(box))) + (reach,))
     return out
+
+
+shrunk = {}
 
 
 class Sheet:
@@ -43,8 +56,12 @@ class Sheet:
 
     def stamp(self, twig, x, y, angle, length, light, tint):
         color, alpha, normal, reach = twig
-        size = max(8, int(length * 2))
-        turn = lambda im: np.asarray(im.resize((size, size), Image.LANCZOS).rotate(-math.degrees(angle), Image.BICUBIC)).astype(np.float32) / 255
+        size = max(8, int(length * 2) // 12 * 12)
+        key = (id(twig), size)
+        if key not in shrunk:
+            shrunk[key] = tuple(im.resize((size, size), Image.LANCZOS) for im in (color, alpha, normal))
+        color, alpha, normal = shrunk[key]
+        turn = lambda im: np.asarray(im.rotate(-math.degrees(angle), Image.BICUBIC)).astype(np.float32) / 255
         a, c, n = turn(alpha), turn(color), turn(normal)
         l, t = int(x - size / 2), int(y - size / 2)
         x0, y0, x1, y1 = max(0, l), max(0, t), min(self.w, l + size), min(self.h, t + size)
@@ -79,16 +96,18 @@ class Sheet:
         self.alpha = np.maximum(self.alpha, a)
 
 
-def grow(r, x, y, angle, length, width, strokes, droop=0., fork=(.22, .40), wild=.10, least=1.0, every=26):
+def grow(r, x, y, angle, length, width, strokes, droop=0., fork=(.22, .40), wild=.10, least=1.0, every=26, wide=W, margin=14):
     steps = max(2, int(length / every))
     for i in range(steps):
         angle += r.uniform(-wild, wild) + droop
         nx, ny = x + math.sin(angle) * length / steps, y - math.cos(angle) * length / steps
         w = max(width * (1 - .7 * i / steps), .75)
+        if not (margin < nx < wide - margin and ny > margin):
+            return
         strokes.append((x, y, nx, ny, w))
         if width > least and i > 0:
             side = 1 if (i % 2) else -1
-            grow(r, nx, ny, angle + side * r.uniform(.5, 1.05), length * r.uniform(*fork) * (1 - .45 * i / steps), width * .5, strokes, droop * 1.5, fork, wild, least, every)
+            grow(r, nx, ny, angle + side * r.uniform(.5, 1.05), length * r.uniform(*fork) * (1 - .45 * i / steps), width * .5, strokes, droop * 1.5, fork, wild, least, every, wide, margin)
         x, y = nx, ny
 
 
@@ -129,6 +148,8 @@ def pine(twigs, sheet, seed):
         for i in range(steps):
             angle += r.uniform(-.13, .13)
             nx, ny = x + math.sin(angle) * length / steps, y - math.cos(angle) * length / steps
+            if not (64 < nx < W - 64 and ny > 84):
+                break
             wood.append((x, y, nx, ny, max(width * (1 - .6 * i / steps), 1.6)))
             t = (i + 1) / steps
             if order < 2 and t > (.30 if order == 0 else .35) and i < steps - 1:
@@ -142,6 +163,8 @@ def pine(twigs, sheet, seed):
 
     shoot(W / 2, H - 4, r.uniform(-.05, .05), H * .84, 13, 0)
     sheet.lines(wood, (.105, .062, .034), r)
+    r.shuffle(tips)
+    tips = [tuple(t) for t in tips[:105]]
     for layer, light in ((0, .45), (1, .75), (2, 1.05)):
         for x, y, angle in tips:
             for _ in range(2):
@@ -154,7 +177,7 @@ def pine(twigs, sheet, seed):
 def birch(sheet, seed):
     r = np.random.default_rng(seed)
     strokes = []
-    grow(r, W / 2, H - 4, 0, H - 40, 8, strokes, 0, (.30, .52), .09, .8, 24)
+    grow(r, W / 2, H - 4, 0, H - 40, 8, strokes, 0, (.30, .52), .09, .9, 34)
     sheet.lines(strokes, (.070, .045, .036), r)
 
 
@@ -241,7 +264,7 @@ def growth(cache, fir):
     # Lingonberry: leathery evergreen leaves in pairs on short stems, still green under the snow.
     s = Sheet(w, h)
     for i in range(15):
-        strokes, x, a = [], w / 2 + r.uniform(-46, 46), r.uniform(-.5, .5)
+        strokes, x, a = [], w / 2 + r.uniform(-34, 34), r.uniform(-.26, .26)
         y, l = h - 4, r.uniform(180, 430)
         n = int(l / 26)
         leaves = []
@@ -267,7 +290,7 @@ def growth(cache, fir):
     s = Sheet(w, h)                       # bilberry: bare angular green-brown stems
     strokes = []
     for i in range(13):
-        grow(r, w / 2 + r.uniform(-50, 50), h - 3, r.uniform(-.4, .4), r.uniform(230, 480), 3.2, strokes, 0, (.25, .5), .22, .8, 30)
+        grow(r, w / 2 + r.uniform(-50, 50), h - 3, r.uniform(-.4, .4), r.uniform(230, 480), 3.2, strokes, 0, (.25, .5), .22, .8, 30, w, 8)
     s.lines(strokes, (.060, .058, .030), r)
     out.append(finish(s, 4, .5, 1.2, .2, 2))
     s = Sheet(w, h)                       # grass: bleached straws bent by the first snow
@@ -285,7 +308,7 @@ def growth(cache, fir):
     s = Sheet(w, h)                       # dead twigs
     strokes = []
     for i in range(3):
-        grow(r, w / 2 + r.uniform(-20, 20), h - 3, r.uniform(-.5, .5), r.uniform(340, 480), 5, strokes, 0, (.3, .55), .2, 1.2, 34)
+        grow(r, w / 2 + r.uniform(-20, 20), h - 3, r.uniform(-.5, .5), r.uniform(340, 480), 5, strokes, 0, (.3, .55), .2, 1.2, 34, w, 8)
     s.lines(strokes, (.085, .065, .052), r)
     out.append(finish(s, 4, .5, 1.2, .2, 4))
     return out
@@ -303,6 +326,7 @@ def main(cache, target):
     parts = []
     for i in range(8):
         s = Sheet()
+        print("sheet", i, flush=True)
         if i < 3:
             spruce(fir, s, i + 1)
             parts.append(finish(s, 13, .22, 1.9, .62, i))

@@ -1,6 +1,6 @@
 """The fixed map of Maakuoppa: land, snow, forest, boulders, stumps, forage spots.
 
-    python -I world/tools/bake_land.py OUT_DIR      then      tools/run.sh --headless --script res://world/data/pack_land.gd -- --in=OUT_DIR
+    python -I world/tools/bake_land.py OUT_DIR      then      tools/run.sh --headless --script res://world/bake/pack_land.gd -- --in=OUT_DIR
 
 One metre grid of 513 x 513 vertices on whole metres around the origin, north is -z. Everything is drawn from one seed.
 """
