@@ -15,7 +15,7 @@ Eight agents built one module each and were stopped mid-work to save tokens. Con
    `godot-vr-steam-frame/player/vr_rig.gd`, which has the real headset fixes. The unused `vr/*`, `ctl/deadzone` and `access/no_shake` settings belong to it.
 2. A bot playthrough of night 1 (`Player.bot_input`, `Camp.skip_to`), then nights 2 to 7.
 3. `tests/check_settings.sh` fails until the VR rig is there, and so will CI. `game/difficulty` and `gfx/preset` are false alarms: core uses them.
-4. Credits were added for audio, arms, atmosphere, camp and ui from the bake scripts. `player/tex` still needs its sources written down.
+4. Credits for all modules were written from the bake scripts at the stop; keep them up to date when adding assets.
 5. Interrupted: Player, the watch glance pose and more visible knitted cuffs. Arms, print atlas not bound on the ski paint, banding in the tar. Camp, first look at the room.
    UI, bowstring in the manual's plate, the cold chart, the loading card. Audio, first working version landed, quality not reviewed. World, place models and near trees.
 6. Seen in screenshots: a hard dark vertical edge at the left of the gap in the buried view. Title screen brightness and faint grey text need another look.
