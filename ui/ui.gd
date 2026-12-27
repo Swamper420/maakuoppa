@@ -18,15 +18,17 @@ var vr: Vr
 var fader: Node
 var captions: Node
 var status: Node
+var wrist: Node
 var _open := false
 var _closing := -1.0             # seconds waited for the button that closed the menu to be let go
 var _awake := 0.0
 var _faded_since_loading := false
 var _menu_was := true
 var _alt_was := true
+var _linger_from := Vector3.ZERO
 var _linger := -1.0             # seconds since the night began, while its card still fades out
-const CARD_STAYS := 1.6
-const CARD_FADES := 1.2
+const CARD_STAYS := 7.0          # long enough to read; walking off or squeezing a trigger puts it away
+const CARD_FADES := 0.8
 
 
 func _ready() -> void:
@@ -51,7 +53,7 @@ func _ready() -> void:
 	vr.name = "VrMenu"
 	add_child(vr)
 	vr.setup(menu, vp)
-	for n: Array in [["fader", "fade"], ["captions", "captions"], ["status", "status"]]:
+	for n: Array in [["fader", "fade"], ["captions", "captions"], ["status", "status"], ["wrist", "wrist"]]:
 		var node: Node = (load("res://ui/field/%s.gd" % n[1]) as GDScript).new()
 		node.name = String(n[1]).capitalize()
 		set(n[0], node)
@@ -115,6 +117,16 @@ func night_report(result: Dictionary) -> void:
 	_show(true)
 
 
+## The name of the control for "weapon", "food" or "stance", for whoever writes instructions.
+func control(role: StringName) -> String:
+	return Bindings.control(role)
+
+
+## The card of the night is still being read: nothing else writes in the field.
+func card_up() -> bool:
+	return _linger >= 0.0
+
+
 func fade_level() -> float:
 	return fader.level
 
@@ -159,6 +171,8 @@ func _process(delta: float) -> void:
 		_poll_menu_button()
 	if _linger >= 0.0 and not _open:
 		_linger += delta
+		if _linger > 1.2 and _linger < CARD_STAYS and _done_reading():
+			_linger = CARD_STAYS
 		var a := 1.0 - clampf((_linger - CARD_STAYS) / CARD_FADES, 0.0, 1.0)
 		vr.fade_card(a)
 		if a <= 0.0:
@@ -175,6 +189,15 @@ func _process(delta: float) -> void:
 	_awake -= delta
 	if _awake > 0.0:
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _done_reading() -> bool:
+	var cam := Vr.camera(self)
+	if cam and cam.global_position.distance_to(_linger_from) > 0.6:
+		return true
+	for i in 2:
+		vr._read(i, vr.hands[i], 0.0)
+	return _held()
 
 
 func _poll_menu_button() -> void:
@@ -239,6 +262,8 @@ func _on_state(s: int, _prev: int) -> void:
 			_show(false)
 			if card:                     # control is back; the card stays long enough to be read
 				_linger = 0.0
+				var cam := Vr.camera(self)
+				_linger_from = cam.global_position if cam else Vector3.ZERO
 				vr.linger()
 			if not _faded_since_loading or fader.goal > 0.5:   # nobody else lifted the dark
 				await get_tree().create_timer(0.35).timeout

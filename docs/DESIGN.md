@@ -111,6 +111,17 @@ Losing a night means waking at the previous dusk with what you had. Frostbite ta
 ## Interface
 
 * In the field: the body, the snow, the sky, the sound. Pekka's thoughts appear as plain, dry captions when `aid/prompts` allows.
+* A task begun, moved on or finished is written on the same card as the captions: what is done, small, over what comes next, where it is, and how the
+  hand does it. `aid/prompts`: *When needed* (default) writes a how-to the first two nights a step occurs, and again when he gets nowhere: three times at
+  most, further and further apart. *Always* writes it every night, *Off* never. The words are worked out from how things stand (`camp/guide.gd`), so a missed line is not lost.
+* **Looking at the watch** writes the task beside the wrist: how far along, the place, distance and compass direction, a small compass whose needle points there
+  (the top is the way he is facing), the next step, what he has eaten and the hours left. Look away and it is gone. This works with prompts off, without the how-to.
+* A night opens with its brief and first task, up for seven seconds or until he moves or squeezes a trigger. It ends with what was done, what was not, and tomorrow; a lost
+  night says why, and what to do differently.
+* Beside the task, each night has one thing "if there is time" (`extras` in `camp/nights.gd`), and the first visit to a place earns a remark and a line in the journal.
+* The player types in his real standing height (`vr/player_height`; the lowest value reads "From headset" and means not entered): one centimetre a press, the
+  first press starts at 175 cm. "I am standing straight" beneath it tells the rig that he is standing so now. Until it is entered the title page says where; once
+  a winter has begun it no longer does. The panel rises and sinks with the view, so it stays under the laser while the height changes.
 * On Pekka: a mechanical wrist watch with a small thermometer on the strap. Looking at your fingers tells you their state.
 * The notebook in the dugout holds the task, the map drawn in pencil, what he knows about the machines, and the tally. The pause menu is a plain board, not
   in the fiction.

@@ -82,8 +82,9 @@ void vertex() {
 #else
 	vcol = COLOR;
 	wnrm = NORMAL;
+	// The skirt of Camp's mound dives under the land just outside the pit and must not be taken for land: that has whole metres only.
 	if (land.w > 0.5 && all(greaterThan(VERTEX.xz, gap.xy + 0.01)) && all(lessThan(VERTEX.xz, gap.zw - 0.01))
-			&& !(all(greaterThan(VERTEX.xz, pit.xy - 0.01)) && all(lessThan(VERTEX.xz, pit.zw + 0.01)))) {
+			&& !(all(greaterThan(VERTEX.xz, pit.xy - 0.6)) && all(lessThan(VERTEX.xz, pit.zw + 0.6)))) {
 		ivec2 i = ivec2(round((VERTEX.xz - land.xy) / land.z));
 		if (abs(texelFetch(land_height, clamp(i, ivec2(0), textureSize(land_height, 0) - 1), 0).r - VERTEX.y) < 0.02) VERTEX.y -= 3.0;   // land only, not a roof above it
 	}
@@ -295,7 +296,10 @@ void fragment() {
 	float occ = open * cav * mix(1.0, sky, 0.92);
 	float side = max(dot(N, moon_dir) + 0.25, 0.0) / 1.25;
 	vec3 amb = mix(amb_low, amb_up, smoothstep(-0.2, 1.0, N.y)) + amb_moon * side * side * (0.4 + 0.6 * sky);
-	EMISSION = alb * amb * occ + lidar_glow(wpos, N) * (0.35 + 0.65 * alb);
+	// a hole in snow is lit by its own white walls as well: never as bright as the open snow, but never black
+	vec3 glow = amb * occ;
+	glow = mix(glow, max(glow, amb_up * mix(0.62, 1.05, smoothstep(0.4, 0.95, N.y) * smoothstep(0.12, 0.35, -hd)) * open * cav), dug * snowness * smoothstep(0.0, 0.5, 1.0 - sky));
+	EMISSION = alb * glow + lidar_glow(wpos, N) * (0.35 + 0.65 * alb);
 	if (rough < 0.55) {                                    // ice mirrors the sky
 		vec3 Ve = v2w * VIEW, R = reflect(-Ve, N);
 		float f = 0.02 + 0.98 * pow(1.0 - clamp(dot(N, Ve), 0.0, 1.0), 5.0);

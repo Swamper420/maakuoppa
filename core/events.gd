@@ -55,7 +55,8 @@ signal left_dugout()
 signal upgrade_installed(id: StringName)
 signal night_started(night: int)
 signal night_over(night: int, result: Dictionary)                 # {survived, reason, eaten_kcal, machines, distance, digs, ...}
-signal objective_changed(objective: Dictionary)                   # {id, text, done, night}
+signal objective_changed(objective: Dictionary)                   # Camp.objective(); done = true for the one just finished, extra = true for one of the optional finds
+signal wrist_read()                                               # he has looked at the watch long enough to read it
 signal clock_struck(hour: int)
 
 # ---- presentation

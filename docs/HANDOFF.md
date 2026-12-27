@@ -11,6 +11,16 @@ Maakuoppa is a **VR-only (OpenXR)** first-person survival game built in Godot 4.
 * **VR UI (`ui/`)**: Curved OpenXR laser & poke menu panel (~62° FOV), release-to-click buttons, smooth slider dragging, hover highlights, centered title screen, scannable workbench page, field manual with synced cold chart and VR control reference, lazy-follow captions, and forearm `aid/status` readout.
 * **Audio (`audio/`)**: Positional SFX, forest ambience, and Directorate voice lines.
 
+## Added in v0.2.0
+* **Guidance** (`camp/guide.gd`, `ui/field/wrist.gd`): task cards, how-to prompts that return when the player stalls, and the current task, place, distance and next step on the wrist.
+* **Player height** (`vr/player_height`): eye level is 0.935 x the entered height; `calibrate_height()` corrects the headset's floor.
+* **Dugout**: 2.2 to 2.4 m high. A face-sized ball sweep in `vr_rig.gd` keeps the eyes out of solid things without blacking out the view.
+* **Loose items**: every kind has a baked model (`arms/tools/model_items.py`), food with bite stages.
+* **Speech**: lines are never cut by routine ones; Finnish is the default and uses a Piper voice (`audio/tools/bake_voices.py`).
+* **Sites and trails** (`world/sites.gd`, `world/kit.gd`): modelled landmarks, axe-cut waymarks, footprints and animal tracks.
+
+Not yet tried in a real headset: eating, the wrist gesture, wall handling and frame rate.
+
 ## Verification & Testing
 ```bash
 # Headless module & campaign tests (parallel)

@@ -1,6 +1,6 @@
 extends Node3D
 ## Game.audio: every sound and voice. Listens to Events and Game.state; other modules may call play(), play_ui(),
-## speak() and line_text(). SOUNDS.md lists what is played when.
+## speak(), speaking() and line_text().
 ##
 ## Buses:  World (reverb, muffle) > SFX   Near (room, dullness) > SFX   Body > Voice   Speech (muffle) > Voice
 ##         Wind (muffle) > Ambience       Music > UI                    all > Master (limiter)
@@ -192,9 +192,15 @@ func play_chew(kind: StringName, pos := Vector3.INF) -> void:
 		body.chew(kind, pos)
 
 
-## Directorate line from a machine (or any Node3D). Returns its length in seconds and emits Events.caption.
+## Directorate line from a machine (or any Node3D). Emits Events.caption when it begins. Returns the seconds until it is over;
+## it may have to wait for another line first, and 0 means it will not be said because too much else is being said. See speech.gd.
 func speak(line: StringName, source: Node3D) -> float:
 	return speech.speak(line, source)
+
+
+## Seconds left of what this machine (or without one, any machine) is saying.
+func speaking(source: Node3D = null) -> float:
+	return speech.speaking(source)
 
 
 ## What the line says, in the language of the interface.

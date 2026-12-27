@@ -35,6 +35,8 @@ class Man extends Node3D:
 				things.append(t)
 			return true
 		return stow(t)
+	func held(hand: int) -> Node3D: return held_items[hand]
+	func look_dir() -> Vector3: return -global_basis.z
 	func drop(hand: int) -> void:
 		if hand >= 0 and hand < 2:
 			held_items[hand] = null
@@ -166,7 +168,15 @@ class Land extends Node3D:
 
 
 class Voice extends Node3D:
+	const LONG := 7.5                # longer than any line in either language
 	var said: Array[StringName] = []
-	func speak(id: StringName, _who: Node3D) -> float:
+	var overlaps := 0
+	var _clock := 0.0
+	var _until := {}
+	func _process(delta: float) -> void: _clock += delta
+	func speak(id: StringName, who: Node3D) -> float:
 		said.append(id)
-		return 2.0
+		if _clock < float(_until.get(who, 0.0)):
+			overlaps += 1
+		_until[who] = _clock + LONG
+		return LONG

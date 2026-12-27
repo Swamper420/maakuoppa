@@ -6,7 +6,19 @@ func hit(u: Node3D, zone: StringName, by: StringName, energy: float, pierce := 0
 	return u.on_hit({by = by, zone = zone, pos = u.pos + Vector3(0, 0.6, 0.1), normal = Vector3.UP, dir = Vector3.FORWARD, speed = 46.0, energy = energy, head = &"mug", pierce = pierce, stun = stun})
 
 
+## No unit can be built: spawn() says so with null instead of reaching into an empty pool. (Two errors are printed, on purpose.)
+func nothing_to_build() -> void:
+	var bare: Node3D = load("res://machines/machines.gd").new()        # never in the tree: no _ready, empty pools
+	check(bare.hunters.is_empty() and bare.spawn(&"hunter", Vector3.ZERO) == null, "spawn() from an empty pool gives null")
+	bare.free()
+	var broken := GDScript.new()                                       # like a unit whose script does not compile
+	var had: int = m.hunters.size()
+	check(m._more(m.hunters, broken, 1) == null and m.hunters.size() == had and m.units.size() == m.hunters.size() + m.drones.size(), "a unit that cannot be made leaves the pool as it was")
+	check(m.spawn(&"hunter", Vector3(0, 0, 30)) != null, "and the next spawn works")
+
+
 func run() -> void:
+	nothing_to_build()
 	fresh()
 	me.at = Vector3(0, 0, 40)
 	me.heat = 0.0

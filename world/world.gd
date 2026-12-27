@@ -11,6 +11,7 @@ const Nav := preload("nav.gd")
 const Scatter := preload("scatter.gd")
 const Forage := preload("forage.gd")
 const Places := preload("places.gd")
+const Sites := preload("sites.gd")
 const Pencil := preload("pencil.gd")
 
 var land := Land.new()
@@ -19,6 +20,7 @@ var nav := Nav.new()
 var scatter := Scatter.new()
 var forage := Forage.new()
 var places := Places.new()
+var sites := Sites.new()
 var _sites := {}
 var _pit := Rect2()                # the lowered land of the dugout, world x and z
 var _pit_floor := 0.0
@@ -49,8 +51,9 @@ func _init() -> void:
 	scatter.forest = forest
 	scatter.forage = forage
 	places.world = self
-	for part: Node in [land, forest, scatter, places]:
-		part.name = {land: "Land", forest: "Forest", scatter: "Scatter", places: "Places"}[part]
+	sites.world = self
+	for part: Node in [land, forest, scatter, places, sites]:
+		part.name = {land: "Land", forest: "Forest", scatter: "Scatter", places: "Places", sites: "Sites"}[part]
 		add_child(part)
 	places.uplink_fell.connect(uplink_fell.emit)
 	places.depot_cut.connect(depot_cut.emit)
@@ -62,6 +65,7 @@ func build() -> void:
 	var began := Time.get_ticks_msec()
 	await land.build(snow_material())
 	await places.build()
+	await sites.build()
 	await scatter.build()
 	var job := WorkerThreadPool.add_task(nav.build.bind(_pit))
 	await forest.build(get_meta("outer"))
@@ -69,9 +73,11 @@ func build() -> void:
 	while not WorkerThreadPool.is_task_completed(job):
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_task_completion(job)
+	sites.blaze()
 	reset_forage(1)
 	_map_job = WorkerThreadPool.add_task(func() -> void: _map = Pencil.draw(self))
 	_built = true
+	lay_trails()
 	print("world built in %d ms: %d trees" % [Time.get_ticks_msec() - began, forest.count])
 
 
@@ -170,6 +176,17 @@ func on_lake(pos: Vector3) -> bool:
 
 # ---------------------------------------------------------------- places
 
+## Presses the old trails (his own way out, moose, hares, a fox, the walkers' ring) into snow that has just been cleared.
+func lay_trails() -> void:
+	if _built:
+		sites.lay_trails()
+
+
+## Old axe marks on trunks beside the ways from home: one cut to the cabin, the bog and the start, two to the stand and the yard, three to the mast.
+func blazes() -> PackedVector3Array:
+	return sites.blazes
+
+
 func site(name: StringName) -> Transform3D:
 	return _sites.get(name, Transform3D.IDENTITY)
 
@@ -211,7 +228,10 @@ func forage_near(pos: Vector3, radius: float) -> Array[Dictionary]:
 
 
 func take_forage(id: int) -> bool:
-	return forage.take(id)
+	if not forage.take(id):
+		return false
+	scatter.bare(id)
+	return true
 
 
 func reset_forage(night: int) -> void:

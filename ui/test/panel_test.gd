@@ -27,6 +27,14 @@ class Stock extends Node:
 		]
 
 
+class Tall extends Node:
+	var answer := true
+	var asked := 0
+	func calibrate_height() -> bool:
+		asked += 1
+		return answer
+
+
 class Shop extends Node:
 	var stock: Stock
 	var store := {&"wire": 3, &"wood": 1, &"shard": 1}
@@ -246,6 +254,8 @@ func _run() -> void:
 	root.get_node("Events").night_over.emit(1, {})
 	await process_frame
 
+	await _height(settings_node)
+
 	# Credits italic stripping and clean public credits.
 	var credits_script: GDScript = load("res://ui/pages/credits.gd")
 	_check(credits_script.clean_line("Baked from Poly Haven *fir_tree_01* (twigs, bark)") == "Baked from Poly Haven fir_tree_01 (twigs, bark)", "credits strips single-asterisk italics")
@@ -273,6 +283,47 @@ func _run() -> void:
 	game.set_state(game.State.DEAD)
 	await process_frame
 	_check(not ui.captions.card.visible, "caption hidden on DEAD")
+
+	# The task card, what a short remark does to a longer prompt, and the wrist.
+	game.set_state(game.State.PLAYING)
+	await process_frame
+	var cap: Node = ui.captions
+	var said := func() -> String: return "\n".join(cap.slip.lines.map(func(l: Dictionary) -> String: return str(l.text)))
+	events.objective_changed.emit({id = &"eat", label = "Eat", text = "Dig berries. Eat two handfuls.", where = "Berries, 3 steps ahead", state = "0 of 110 kcal", done = false})
+	await process_frame
+	_check("Dig berries" in said.call() and "3 steps ahead" in said.call(), "a new task writes what and where")
+	events.objective_changed.emit({id = &"eat", label = "Eat", text = "Dig berries. Eat two handfuls.", state = "55 of 110 kcal", done = false})
+	await process_frame
+	_check("Eat: 55 of 110 kcal" in said.call(), "progress is written")
+	events.objective_changed.emit({id = &"eat", label = "Eat", done = true})
+	events.objective_changed.emit({id = &"home", label = "Get home", text = "Walk home.", where = "The dugout, 34 m south-east", state = "", done = false})
+	await process_frame
+	_check("Done: Eat" in said.call() and "Walk home." in said.call(), "what is done stands over what is next")
+	events.prompt.emit("Point an empty hand at the snow and hold the trigger.", 12.0)
+	events.prompt.emit("Mittens off.", 0.2)
+	await process_frame
+	_check("Mittens off." in said.call(), "a short remark is shown")
+	await create_timer(0.5).timeout
+	_check("hold the trigger" in said.call(), "the longer prompt comes back after it")
+	ui.wrist._open = true
+	ui.wrist.set_process(false)
+	await process_frame
+	await process_frame
+	_check(cap.slip.lines.is_empty() and not cap.card.visible, "task and prompt wait while the wrist is read")
+	ui.wrist._open = false
+	ui.wrist.set_process(true)
+	await process_frame
+	await process_frame
+	_check("hold the trigger" in said.call(), "and come back after")
+	var wrist_text := "\n".join(ui.wrist.rows({label = "Get home", state = "1 of 2", where = "The dugout, 34 m east", how = "The dugout, 34 m east. Point at the hatch."}).map(func(l: Dictionary) -> String: return str(l.text)))
+	_check("Get home: 1 of 2" in wrist_text and wrist_text.count("34 m east") == 1 and "Point at the hatch." in wrist_text, "the wrist says task, progress, place once, and how")
+	settings_node.put("aid/prompts", 0)
+	events.prompt.emit("", 0.0)
+	cap._task = {}
+	events.objective_changed.emit({id = &"x", label = "X", text = "Not wanted.", done = false})
+	await process_frame
+	_check(not "Not wanted." in said.call(), "prompts off: no task card")
+	settings_node.put("aid/prompts", 1)
 
 	# access/text_scale = 1.6 resizes menus and wrist status cleanly.
 	game.set_state(game.State.PLAYING)
@@ -368,3 +419,101 @@ func _press(c: Control, hand: int) -> void:
 	vr.simulated[hand].trigger = 0.0
 	await process_frame
 	await process_frame
+
+
+## His real height: shown, stepped, dragged, confirmed; and the key it replaced.
+func _height(st: Node) -> void:
+	const KEY := "vr/player_height"
+	st.reset("vr/")
+	var before: Variant = game.player
+	var tall := Tall.new()
+	game.player = tall
+	ui.open_menu("settings", {section = "VR"})
+	await process_frame
+	await process_frame
+	var page: Control = ui.menu.page
+	var row: Control = page.rows[KEY]
+	page._reader.ensure_control_visible(page.stand)
+	await process_frame
+	await process_frame
+	var text := func() -> String: return row.text_of(row.entry, st.value(KEY))
+	_check(text.call() == "From headset", "no height reads From headset")
+	_check(page.stand.disabled, "standing button waits for a height")
+	var r: Rect2 = row.widget.get_global_rect()
+	var span: Vector2 = row.widget._span()
+	var minus := r.position + Vector2(20, r.size.y * 0.5)
+	var plus := r.position + Vector2(span.y + 36, r.size.y * 0.5)
+	_check(row.widget._side(20.0) == -1 and row.widget._side(span.y + 36.0) == 1, "step buttons at the ends of the scale")
+	await _click_px(plus)
+	_check(st.value(KEY) == 175.0 and text.call() == "175 cm", "the first step starts at 175 cm")
+	await _click_px(plus)
+	_check(st.value(KEY) == 176.0, "one press, one centimetre")
+	await _click_px(minus)
+	await _click_px(minus)
+	_check(st.value(KEY) == 174.0, "and down")
+	# Held, it goes on.
+	await _aim_px(plus, 1, 1.0)
+	await create_timer(0.9).timeout
+	await _aim_px(plus, 1, 0.0)
+	var held: float = st.value(KEY)
+	_check(held > 176.0 and held < 186.0, "a held button repeats")
+	await create_timer(0.3).timeout
+	_check(st.value(KEY) == held, "and stops when let go")
+	# From nothing, a press on the scale does not jump to where the ray fell.
+	st.put(KEY, 139.0)
+	await _click_px(r.position + Vector2(span.x + 30, r.size.y * 0.5))
+	_check(st.value(KEY) == 175.0, "a press on an empty scale starts at 175 cm")
+	_check(not page.stand.disabled, "standing button wakes")
+	await _press(page.stand, 1)
+	_check(tall.asked == 1 and "Height set" in page.stand_said.text, "standing: height set")
+	tall.answer = false
+	await _press(page.stand, 1)
+	_check(tall.asked == 2 and "Stand straight and press again" in page.stand_said.text, "not standing: says so")
+	st.put("vr/posture", 1)
+	_check(page.stand.disabled, "seated: no standing button")
+	st.put("vr/posture", 0)
+	# When the view goes up with the setting, the panel goes with it.
+	var y: float = vr.panel.global_position.y
+	var was := XRServer.world_origin
+	XRServer.world_origin = was.translated(Vector3.UP * 0.05)
+	await process_frame
+	await process_frame
+	_check(absf(vr.panel.global_position.y - y - 0.05) < 0.001, "the panel rises with the view")
+	XRServer.world_origin = was
+	await process_frame
+	await process_frame
+	# A file from before: the old key is passed over, the rest is read.
+	_check(not st.by_key.has("vr/height_offset"), "the old height key is gone")
+	var home := OS.get_environment("XDG_DATA_HOME")
+	var real := OS.get_user_data_dir()
+	OS.set_environment("XDG_DATA_HOME", OS.get_cache_dir().path_join("maakuoppa-test"))
+	var dir := OS.get_user_data_dir()
+	if dir != real:                    # never the player's own file
+		DirAccess.make_dir_recursive_absolute(dir)
+		var cf := ConfigFile.new()
+		cf.set_value("vr", "height_offset", 0.3)
+		cf.set_value("vr", "player_height", 181.0)
+		cf.save("user://settings.cfg")
+		var old: Node = (st.get_script() as GDScript).new()
+		old.schema = st.schema
+		old.by_key = st.by_key
+		old._load()
+		_check(old._values.get("vr/player_height") == 181.0 and not old._values.has("vr/height_offset"), "an old settings file loads without the old key")
+		old.free()
+		DirAccess.remove_absolute(dir.path_join("settings.cfg"))
+	else:
+		_check(false, "test could not move the user folder")
+	if home != "": OS.set_environment("XDG_DATA_HOME", home)
+	else: OS.unset_environment("XDG_DATA_HOME")
+	st.reset("vr/")
+	game.player = before
+	tall.free()
+	ui.close()
+	await process_frame
+	await process_frame
+
+
+func _click_px(px: Vector2) -> void:
+	await _aim_px(px, 1, 0.0)
+	await _aim_px(px, 1, 1.0)
+	await _aim_px(px, 1, 0.0)

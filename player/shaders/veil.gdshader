@@ -5,12 +5,14 @@ uniform float tunnel = 0.0;
 uniform float dim = 0.0;
 uniform float frost = 0.0;
 uniform float dark = 0.0;
+uniform float wall = 0.0;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 varying float t;
 
 float inner() {
 	float o = 1.30;
 	o = mix(o, 0.32, tunnel);
+	o = min(o, mix(1.30, 0.50, wall));
 	o = min(o, mix(1.30, 0.16, dim));
 	o = min(o, mix(1.30, 0.46, frost));
 	return o;
@@ -27,6 +29,8 @@ void fragment() {
 	vec3 col = vec3(0.004, 0.006, 0.010);
 	float o1 = mix(1.30, 0.32, tunnel);
 	float al = smoothstep(o1, o1 + 0.40, ang) * smoothstep(0.0, 0.12, tunnel);
+	float o4 = mix(1.30, 0.50, wall);
+	al = max(al, smoothstep(o4, o4 + 0.50, ang) * smoothstep(0.0, 0.25, wall) * 0.85);
 	float o2 = mix(1.30, 0.16, dim);
 	al = max(al, smoothstep(o2, o2 + 0.75, ang) * smoothstep(0.0, 0.2, dim) * 0.96);
 	if (frost > 0.01) {        // feathers of ice on lashes and brow

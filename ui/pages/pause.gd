@@ -61,11 +61,22 @@ func build() -> void:
 	v.add_child(Look.label("Tonight", "Group"))
 	v.add_child(Look.gap(4))
 	v.add_child(Look.label(str(o.get("text", i.get("brief", "Eat. Stay alive. Be under the ground by six."))), "", true))
-	if float(o.get("goal", 0.0)) > 1.0:
+	if str(o.get("state", "")) != "":
 		v.add_child(Look.gap(4))
-		v.add_child(Look.label("%d of %d" % [roundi(float(o.get("progress", 0.0))), roundi(float(o.goal))], "Small"))
+		v.add_child(Look.label(str(o.state).left(1).to_upper() + str(o.state).substr(1), "Sub"))
+	if str(o.get("where", "")) != "":
+		v.add_child(Look.gap(4))
+		v.add_child(Look.label(str(o.where), "Small", true))
+	if str(o.get("how", "")) != "":
+		v.add_child(Look.gap(12))
+		v.add_child(Look.label("How", "Group"))
+		v.add_child(Look.gap(4))
+		v.add_child(Look.label(str(o.how), "", true))
 	v.add_child(Look.gap(16))
-	v.add_child(Look.label("And enough food to be alive tomorrow.", "Small", true))
+	var s := Facts.supper()
+	v.add_child(Look.label("Food tonight: %d of %d kcal." % [roundi(s.eaten), roundi(s.needed)] if s.size() else "And enough food to be alive tomorrow.", "Small", true))
+	v.add_child(Look.gap(8))
+	v.add_child(Look.label("In the field, look at the watch on your %s wrist: it shows the task, the way and the distance." % ["left", "right"][1 - int(Settings.value("vr/dominant_hand"))], "Small", true))
 
 
 func _leave(what: StringName) -> void:

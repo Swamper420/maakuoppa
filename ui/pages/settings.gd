@@ -14,6 +14,8 @@ var _title: Label
 var _tip: Label
 var _current: Control
 var _restore: Control
+var stand: Control                # "I am standing straight", under the height
+var stand_said: Label
 
 
 func hints() -> Array:
@@ -78,6 +80,8 @@ func show_section(n: String) -> void:
 	_tip.text = NOTES.get(n, "")
 	_current = null
 	rows.clear()
+	stand = null
+	stand_said = null
 	if _list:
 		_reader.remove_child(_list)
 		_list.queue_free()
@@ -100,6 +104,36 @@ func show_section(n: String) -> void:
 		r.attended.connect(_attend)
 		_list.add_child(r)
 		rows[e.key] = r
+		if e.key == "vr/player_height":
+			_add_stand()
+	menu.touch()
+
+
+## The height says how tall he is; this says that he is standing so now.
+func _add_stand() -> void:
+	stand_said = Look.label("", "Small", true)
+	stand_said.size_flags_vertical = SIZE_SHRINK_CENTER
+	stand = item("I am standing straight", _standing, {framed = true, px = 20.0})
+	stand.name = "StandingStraight"
+	stand.size_flags_vertical = SIZE_SHRINK_CENTER
+	_list.add_child(Look.pad(Look.hbox(16, [Look.fill(stand_said), stand]), 16, 2, 6, 6))
+	_restand()
+
+
+func _restand() -> void:
+	if stand == null:
+		return
+	var why := ""
+	if Row.unentered("vr/player_height"):
+		why = "Enter your height first, then stand straight and press."
+	elif int(Settings.value("vr/posture")) == 1:
+		why = "Not needed when seated."
+	stand.disabled = why != ""
+	stand_said.text = why if why != "" else "Stand straight, look ahead and press."
+
+
+func _standing() -> void:
+	stand_said.text = "Height set." if Game.ask(Game.player, &"calibrate_height", [], false) else "The headset does not look to be at standing height. Stand straight and press again."
 	menu.touch()
 
 
@@ -123,7 +157,9 @@ func _retip() -> void:
 	_tip.text = t
 
 
-func _on_changed(_key: String, _v: Variant) -> void:
+func _on_changed(key: String, _v: Variant) -> void:
+	if key in ["vr/player_height", "vr/posture"]:
+		_restand()
 	for k in rows:
 		rows[k].refresh()
 	_retip()

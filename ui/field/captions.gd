@@ -9,13 +9,19 @@ const Vr := preload("res://ui/vr/vr.gd")
 const DIST := 1.6
 const UNIT_M := 1.16 / 1600.0 * DIST     # one design unit covers the same angle as on the menu panel
 const DROP := -0.33                       # radians below the horizon of the gaze
+const LIFT := 0.30                        # above it while the wrist is being read: the watch, its card and the hand fill the lower half
 
 var slip: Control
 var card: Card
 var _speech: Array = []          # [{text, who, left}]
 var _sound := {}
 var _prompt := {}
+var _under := {}                 # a longer prompt that a short remark has covered; it comes back
+var _task := {}                  # {done, head, where, left}: what was finished, what is next
+var _task_id := ""
 var _dirty := false
+var _held := false
+var _drop := DROP
 var _yaw := 0.0
 var _pitch := DROP
 var _drifting := false
@@ -32,6 +38,9 @@ func _ready() -> void:
 	card.setup(slip, 95, 0.001)  # captions must remain readable underground
 	Events.caption.connect(_on_caption)
 	Events.prompt.connect(_on_prompt)
+	Events.objective_changed.connect(_on_objective)
+	Events.wrist_read.connect(func() -> void: _task = {}; _dirty = true)   # the wrist said the same
+	Events.night_started.connect(func(_n: int) -> void: _task = {}; _task_id = "")
 	Settings.watch("access/text_scale", self, func(_v: Variant) -> void: _dirty = true)
 	Settings.watch("access/captions", self, func(on: bool) -> void:
 		if not on: _speech = _speech.filter(func(s: Dictionary) -> bool: return s.who != &"directorate"); _dirty = true)
@@ -39,7 +48,9 @@ func _ready() -> void:
 		if not on: _sound = {}; _dirty = true)
 	Game.state_changed.connect(func(s: int, _p: int) -> void:
 		if s in [Game.State.MENU, Game.State.LOADING, Game.State.NIGHT_END, Game.State.DEAD]:
-			_speech.clear(); _sound = {}; _prompt = {}; _dirty = true)
+			# The unit finishes its sentence over him, so its words stay as long as its voice.
+			_speech = _speech.filter(func(l: Dictionary) -> bool: return s == Game.State.DEAD and l.who == &"directorate")
+			_sound = {}; _prompt = {}; _under = {}; _task = {}; _dirty = true)
 	_listen()
 
 
@@ -48,7 +59,11 @@ func _on_caption(text: String, who: StringName, seconds: float) -> void:
 		say_sound(text, seconds)
 		return
 	var written: bool = Settings.value("access/captions") or (who != &"directorate" and int(Settings.value("aid/prompts")) > 0)
-	if text == "" or not written:
+	if text == "":                    # cut off: a unit destroyed in the middle of a word
+		_speech = _speech.filter(func(s: Dictionary) -> bool: return s.who != who)
+		_dirty = true
+		return
+	if not written:
 		return
 	_speech = _speech.filter(func(s: Dictionary) -> bool: return s.who != who)
 	_speech.append({text = text, who = who, left = maxf(seconds, 1.2) + 0.4})
@@ -60,14 +75,60 @@ func _on_caption(text: String, who: StringName, seconds: float) -> void:
 func _on_prompt(text: String, seconds: float) -> void:
 	if text != "" and int(Settings.value("aid/prompts")) == 0:
 		return
-	_prompt = {} if text == "" else {text = text, left = seconds if seconds > 0.0 else 8.0}
+	if text == "":
+		_prompt = {}
+		_under = {}
+	else:
+		# "Mittens off." must not cost him the instruction he was reading.
+		if seconds < 4.0 and _prompt.size() and _prompt.left > 1.5 and _prompt.left > seconds:
+			_under = _prompt
+		elif seconds >= 4.0:
+			_under = {}
+		_prompt = {text = text, left = seconds if seconds > 0.0 else 8.0}
 	_dirty = true
 
 
+## A task begun, moved on or finished. One card: what is done, small, over what comes next.
+func _on_objective(o: Dictionary) -> void:
+	if int(Settings.value("aid/prompts")) == 0 or not Game.playing():
+		return
+	var label := str(o.get("label", ""))
+	if o.get("done", false):
+		_task = {done = "Done: " + label, head = "", where = "", left = 5.0}
+		if not o.get("extra", false):
+			_task_id = ""
+	elif str(o.get("id", "")) != _task_id:
+		_task_id = str(o.get("id", ""))
+		var text := str(o.get("text", ""))
+		var where_ := str(o.get("where", ""))
+		_task = {done = _task.get("done", ""), head = text, where = where_, left = clampf(4.0 + (text.length() + where_.length()) / 11.0, 6.0, 14.0)}
+	elif str(o.get("state", "")) != "":
+		_task = {done = "", head = "%s: %s" % [label, o.state], where = "", left = 4.0}
+	else:
+		return
+	Look.sound(&"write")
+	_dirty = true
+
+
+## The night's own card is up, or he is reading the wrist: the task and the how-to wait, and lose no time by it.
+func _waits() -> bool:
+	return Game.ask(Game.ui, &"card_up", [], false) or _wrist_up()
+
+
+func _wrist_up() -> bool:
+	var w: Node = Game.ui.get("wrist") if Game.ui else null
+	return w != null and w.is_open()
+
+
 func _process(delta: float) -> void:
+	var drop := LIFT if _wrist_up() else DROP
+	if drop != _drop:
+		_drop = drop
+		_alpha = 0.0
+		_place_now()
 	if Settings.value("access/sound_captions") and Game.playing() and not Game.paused:
 		_rotors(delta)
-	if _speech.is_empty() and _sound.is_empty() and _prompt.is_empty():
+	if _speech.is_empty() and _sound.is_empty() and _prompt.is_empty() and _task.is_empty():
 		if _dirty:
 			_dirty = false
 			_set_visible(false)
@@ -77,16 +138,24 @@ func _process(delta: float) -> void:
 		for s in _speech: s.left -= delta
 		_speech = _speech.filter(func(s: Dictionary) -> bool: return s.left > 0.0)
 		_dirty = _dirty or n != _speech.size()
-		for d: Dictionary in [_sound, _prompt]:
-			if d.size():
+		var held := _waits()
+		if held != _held:
+			_held = held
+			_dirty = true
+		for d: Dictionary in [_sound, _prompt, _task]:
+			if d.size() and (d == _sound or not held):
 				d.left -= delta
 				if d.left <= 0.0:
 					d.clear()
 					_dirty = true
+		if _prompt.is_empty() and _under.size():
+			_prompt = _under
+			_under = {}
+			_dirty = true
 	if _dirty:
 		_dirty = false
 		_compose()
-	_set_visible(slip.lines.size() > 0 and not Game.ui.is_open() and Game.state not in [Game.State.LOADING, Game.State.NIGHT_END, Game.State.DEAD])
+	_set_visible(slip.lines.size() > 0 and not Game.ui.is_open() and Game.state not in [Game.State.LOADING, Game.State.NIGHT_END] and (Game.state != Game.State.DEAD or _speech.size() > 0))
 	if card and card.visible:
 		_follow(delta)
 
@@ -100,12 +169,22 @@ func _set_visible(on: bool) -> void:
 
 func _compose() -> void:
 	var l := []
-	if _prompt.size():
-		l.append({text = _prompt.text, style = "text", color = Look.CHALK, px = 31.0})
+	if _task.size() and not _waits():
+		if _task.done != "":
+			l.append({text = _task.done, style = "text", color = Look.CHALK_DIM, px = 25.0})
+		if _task.head != "":
+			l.append({text = _task.head, style = "strong", color = Look.CHALK, px = 33.0})
+		if _task.where != "":
+			l.append({text = _task.where, style = "text", color = Look.CHALK_DIM, px = 27.0})
+	if _prompt.size() and not _waits():
+		var words := str(_prompt.text)
+		if _task.size() and _task.where != "":
+			words = words.trim_prefix(_task.where + ". ")     # said just above
+		l.append({text = words, style = "text", color = Look.CHALK, px = 31.0, gap = 9.0})
 	for s in _speech:
 		match s.who:
-			&"directorate": l.append({text = String(s.text).to_upper(), style = "machine", color = Look.CHALK, px = 28.0})
-			&"pekka": l.append({text = s.text, style = "italic", color = Look.CHALK, px = 30.0})
+			&"directorate": l.append({text = String(s.text).to_upper(), style = "machine", color = Look.CHALK, px = 28.0, gap = 9.0})
+			&"pekka": l.append({text = s.text, style = "italic", color = Look.CHALK, px = 30.0, gap = 9.0})
 			_: l.append({text = s.text, style = "text", color = Look.CHALK, px = 31.0})
 	if _sound.size():
 		l.append({text = _sound.text, style = "text", color = Look.CHALK_DIM, px = 27.0})
@@ -130,7 +209,7 @@ func _place_now() -> void:
 	var g := _gaze()
 	if g.size():
 		_yaw = g[1]
-		_pitch = clampf(g[2] + DROP, -0.9, 0.6)
+		_pitch = clampf(g[2] + _drop, -0.9, 0.6)
 		_drifting = false
 
 
@@ -141,7 +220,7 @@ func _follow(delta: float) -> void:
 	if g.is_empty():
 		return
 	var dy := wrapf(g[1] - _yaw, -PI, PI)
-	var goal_p := clampf(g[2] + DROP, -0.9, 0.6)
+	var goal_p := clampf(g[2] + _drop, -0.9, 0.6)
 	var dp := goal_p - _pitch
 	if absf(dy) > 0.38 or absf(dp) > 0.24:
 		_drifting = true

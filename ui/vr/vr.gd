@@ -24,6 +24,7 @@ var open := false
 var hands: Array = []
 var _placed_eye := Vector3.ZERO
 var _away := 0.0
+var _floor := 0.0
 var _goal := Transform3D()
 var _gliding := false
 var _press_px := Vector2.ZERO
@@ -187,6 +188,7 @@ func recenter(instant := true) -> void:
 	var pos := t.origin + fwd * dist + Vector3.DOWN * 0.08 * dist
 	_goal = Transform3D(Basis.looking_at(pos - t.origin, Vector3.UP), pos)
 	_placed_eye = t.origin
+	_floor = XRServer.world_origin.origin.y
 	_away = 0.0
 	_gliding = not instant and not Settings.value("access/reduce_motion")
 	if not _gliding:
@@ -195,6 +197,14 @@ func recenter(instant := true) -> void:
 
 ## The panel stays where it was put. It comes along only after the head has clearly left it.
 func _follow(delta: float) -> void:
+	# When the view is raised (his height is being set, a stance changes), eyes and hands go up together: so does the panel,
+	# or it would slide out from under the ray.
+	var up := XRServer.world_origin.origin.y - _floor
+	_floor += up
+	if absf(up) > 0.0 and absf(up) < 1.2:
+		panel.global_position.y += up
+		_goal.origin.y += up
+		_placed_eye.y += up
 	var cam := camera(self)
 	if cam == null:
 		return

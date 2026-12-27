@@ -26,6 +26,27 @@ static func name_of(b: String) -> String:
 	return n + (", left" if h == 0 else ", right" if h == 1 else "")
 
 
+## What the hand presses for "weapon", "food" or "stance", on the controllers that are really there.
+static func control(role: StringName) -> String:
+	var main := int(Settings.value("vr/dominant_hand"))
+	var hand := main if role == &"weapon" else 1 - main
+	if role == &"stance":
+		hand = hand_of(str(Settings.value("ctl/vr_stance")).get_slice(":", 1))
+	var t := XRServer.get_tracker(&"left_hand" if hand == 0 else &"right_hand") as XRPositionalTracker
+	var side := " on the left" if hand == 0 else " on the right" if hand == 1 else ""
+	match t.profile if t else "":
+		# No pair of buttons on these: see player/vr_controller.gd.
+		"/interaction_profiles/microsoft/motion_controller", "/interaction_profiles/samsung/odyssey_controller":
+			if role != &"stance": return "the trackpad" + side
+			if str(Settings.value("ctl/vr_stance")).begins_with("by_button"): return "the stick" + side
+		"/interaction_profiles/htc/vive_controller":
+			if role != &"stance": return "the middle of the trackpad" + side
+			if str(Settings.value("ctl/vr_stance")).begins_with("by_button"): return "the lower edge of the trackpad" + side
+	if role != &"stance":
+		return "A" if hand == 1 else "X"
+	return name_of(str(Settings.value("ctl/vr_stance"))).get_slice(",", 0)
+
+
 static func setting(key: String) -> String:
 	return name_of(str(Settings.value(key)))
 

@@ -11,10 +11,13 @@ var rim: MeshInstance3D
 var burrow: MeshInstance3D
 var twig: MeshInstance3D
 var tunnel := 0.0                # target of the comfort vignette 0..1
-var wall := 0.0                  # target: head inside something
+var wall := 0.0                  # target: a wall holds his head back. Only the rim darkens, the middle stays clear
+var blind := 0.0                 # target: his eyes are in something and there is no way out
 var flash := 0.0                 # a blow: dark, then back
 var _tunnel := 0.0
 var _wall := 0.0
+var _blind := 0.0
+var dark := 0.0                  # what the middle of the view has lost, 0..1
 var _frost := 0.0
 var _at := Vector3.ZERO
 var _yaw := 0.0
@@ -90,10 +93,10 @@ func _burrow_mesh() -> ArrayMesh:
 
 
 func clear() -> void:
-	flash = 0.0; wall = 0.0; _wall = 0.0; tunnel = 0.0; _tunnel = 0.0; _frost = 0.0
+	flash = 0.0; wall = 0.0; _wall = 0.0; blind = 0.0; _blind = 0.0; tunnel = 0.0; _tunnel = 0.0; _frost = 0.0
 
 
-func blink() -> void: _wall = 1.0
+func blink() -> void: _blind = 1.0
 
 
 func sync_head() -> void:
@@ -108,16 +111,17 @@ func update(delta: float, ko: float) -> void:
 	var b: RefCounted = player.body
 	var on := Game.playing() or Game.state in [Game.State.DEAD, Game.State.NIGHT_END]
 	_tunnel = lerpf(_tunnel, tunnel, 1.0 - exp(-delta * (9.0 if tunnel > _tunnel else 5.0)))
-	_wall = move_toward(_wall, wall, delta * 7.0)
+	_wall = move_toward(_wall, wall, delta * 3.0)
+	_blind = move_toward(_blind, blind, delta * (2.5 if blind > _blind else 7.0))
 	flash = maxf(flash - delta * 1.6, 0.0)
 	var dim: float = b.dim() if on else 0.0
 	_frost = lerpf(_frost, (smoothstep(35.4, 32.5, b.core) * 0.8 + 0.2 * b.chill[&"nose"]) if on else 0.0, 1.0 - exp(-delta * 0.5))
-	var dark := maxf(_wall, maxf(flash, ko if on else 0.0))
-	var show := _tunnel > 0.01 or dark > 0.005 or dim > 0.01 or _frost > 0.03
+	dark = maxf(_blind, maxf(flash, ko if on else 0.0))
+	var show := _tunnel > 0.01 or _wall > 0.01 or dark > 0.005 or dim > 0.01 or _frost > 0.03
 	if rim.visible != show: rim.visible = show
 	if show:
 		rim.global_transform = player.head()
-		mat.set_shader_parameter("tunnel", _tunnel); mat.set_shader_parameter("dark", dark)
+		mat.set_shader_parameter("tunnel", _tunnel); mat.set_shader_parameter("dark", dark); mat.set_shader_parameter("wall", _wall)
 		mat.set_shader_parameter("dim", dim); mat.set_shader_parameter("frost", _frost)
 	if twig.visible != player.twig(): twig.visible = player.twig()
 	# from the corner of the mouth, 8 cm under the eyes: only its far end is in sight, foreshortened

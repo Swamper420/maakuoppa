@@ -6,6 +6,14 @@ var world: Node3D
 var failed := 0
 
 
+## Stands in for Atmosphere and counts what the old trails press into the snow.
+class Snow extends Node:
+	var stamps := []
+
+	func stamp(pos: Vector3, radius: float, depth: float, dir := Vector3.ZERO) -> void:
+		stamps.append([pos, radius, depth, dir])
+
+
 func check(ok: bool, what: String) -> void:
 	if not ok:
 		failed += 1
@@ -169,6 +177,59 @@ func _run() -> void:
 	world.reset_forage(1)
 	var some: Dictionary = world.forage_near(world.site(&"start").origin, 25)[0]
 	check(world.take_forage(some.id) and not world.take_forage(some.id), "a spot is eaten once")
+	world.reset_forage(1)
+	var wake: Vector3 = world.site(&"start").origin
+	var plant: AABB = world.scatter._plant
+	bad = 0
+	for id: int in world.scatter._patches:
+		var row: PackedFloat32Array = world.scatter._patches[id]
+		var gap := Vector2(row[3] - wake.x, row[11] - wake.z).length() - maxf(plant.size.x, plant.size.z) * .5 * Vector3(row[0], row[4], row[8]).length()
+		if gap < (.2 if id == 9999 else 1.0) or (id == 9999 and row[7] + plant.end.y * row[5] > world.ground_height(row[3], row[11]) + .12):
+			bad += 1
+			print("       patch %d is %.2f m from his face" % [id, gap])
+	check(bad == 0, "no leaves in the face of a man lying at the start, and the first patch is below his eyes")
+	check(world.scatter._patches.has(9999) and world.take_forage(9999) and not world.scatter._patches.has(9999), "leaves and berries mark the first patch until it is dug up")
+
+	print("landmarks")
+	var sizes: Dictionary = world.sites.sizes
+	var all := 0
+	bad = 0
+	for name: String in sizes:
+		all += sizes[name]
+		if sizes[name] < 100 or sizes[name] > 14000:
+			bad += 1
+			print("       ", name, " ", sizes[name])
+	check(bad == 0 and sizes.size() >= 15 and all < 110000, "%d places built, %d triangles together" % [sizes.size(), all])
+	for name: StringName in [&"SilverPine", &"FallenSpruce"]:
+		check(sizes.has(String(name)), "%s stands near home" % name)
+	bad = 0
+	for p: Vector3 in world.blazes():
+		if world.trees_near(p, .1).size() != 1:
+			bad += 1
+	check(bad == 0 and world.blazes().size() > 25 and world.blazes().size() < 90, "%d blazed trunks" % world.blazes().size())
+	var snow := Snow.new()
+	root.add_child(snow)
+	var game: Node = root.get_node("Game")
+	game.atmosphere = snow
+	world.lay_trails()
+	var once := str(snow.stamps)
+	var laid := snow.stamps.size()
+	snow.stamps.clear()
+	var took := Time.get_ticks_usec()
+	world.lay_trails()
+	took = Time.get_ticks_usec() - took
+	check(str(snow.stamps) == once and laid > 400 and laid < 4000, "%d marks of old trails, the same every time, %.1f ms" % [laid, took / 1000.0])
+	bad = 0
+	var hatch := INF
+	for mark: Array in snow.stamps:
+		if world.pit_rect().has_point(Vector2(mark[0].x, mark[0].z)):
+			bad += 1
+		hatch = minf(hatch, (home * Vector3(0, 0, 6.0)).distance_to(mark[0]))
+	check(bad == 0 and hatch < 1.6, "his own tracks end %.1f m from the hatch, none on the roof" % hatch)
+	var shed: Vector3 = world.sites.shed(home.origin + Vector3.UP * 1.6, Vector3.FORWARD)
+	check(shed != Vector3.INF and shed.distance_to(home.origin) < 30, "a branch lets go of its snow")
+	game.atmosphere = null
+	snow.free()
 
 	print("places")
 	world.places.uplink_fell.connect(func() -> void: set_meta("fell", true))
@@ -185,6 +246,7 @@ func _run() -> void:
 	while not has_meta("cut") and blows < 40:
 		world.depot_cabinet().on_hit({by = "skillet", energy = 40.0, pos = Vector3.ZERO, dir = Vector3.FORWARD, normal = Vector3.BACK})
 		blows += 1
+	check(world.places._tower_body.collision_layer == 0, "the falling mast catches nobody")
 	check(has_meta("fell") and has_meta("cut"), "the mast falls, the yard goes dark after %d blows" % blows)
 	var cradle_lamps := world.places.get_node_or_null("DepotCradleLamps") as MultiMeshInstance3D
 	var cradle_frames := world.places.get_node_or_null("DepotCradles") as MultiMeshInstance3D
@@ -193,7 +255,9 @@ func _run() -> void:
 	world.repair_sites()
 	check(world.uplink_anchors_left() == 3 and world.mast_cabinet_points().size() > 0, "a new night repairs both")
 	check(cradle_lamps != null and cradle_lamps.visible, "repair_sites restores depot cradle lamps")
+	check(world.places._tower_body.collision_layer == 1, "the standing mast is solid again")
 	var cabin_xf: Transform3D = world.site(&"cabin")
+	check(world.sight(cabin_xf * Vector3(0, 1.4, 6), cabin_xf * Vector3(0, 1.4, 1)) == 0.0 and world.sight(cabin_xf * Vector3(0, 1.4, -5), cabin_xf * Vector3(0, 1.4, 1)) > .3, "you see in through the door, not through the wall")
 	var stand_xf: Transform3D = world.site(&"stand")
 	check(world.surface_at(cabin_xf * Vector3(0, 0.1, 0)) == &"wood", "cabin floor surface is wood")
 	check(world.surface_at(cabin_xf * Vector3(0, 2.75, 0)) != &"wood", "cabin snowy roof is not wood")

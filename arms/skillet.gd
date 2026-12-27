@@ -54,8 +54,8 @@ func build(owner_module: Node) -> void:
 	slot = &"hip"
 	pose = &"fist"
 	reach = 0.06
-	half = 0.022
-	sink = 0.03
+	half = 0.034
+	sink = 0.016
 	# handle through the fist, pan on the thumb's side, bottom forward
 	grip = Transform3D(Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)), Vector3(0, -0.024, -0.018))
 	set_meta("surface", &"iron")

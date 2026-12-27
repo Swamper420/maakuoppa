@@ -47,7 +47,7 @@ void fragment() {
 		c = mix(c, f * 0.95, white * 0.85);
 	}
 	vec3 inside = lamp_color * baked.x * lamp + sky_color * (baked.y * openings.x + baked.z * openings.y);
-	inside += (sky_color * 0.050 + lamp_color * 0.010 * lamp) * COLOR.a;      // eyes that have been here an hour
+	inside += (sky_color * 0.050 + lamp_color * 0.055 * lamp) * COLOR.a;      // eyes that have been here an hour
 	ALBEDO = c;
 	NORMAL_MAP = vec3(d.xy, 1.0);
 	NORMAL_MAP_DEPTH = 1.1;

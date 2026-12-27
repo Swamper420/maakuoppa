@@ -16,7 +16,7 @@ func build() -> void:
 	var n := int(args.get("night", Facts.night()))
 	var i := Facts.info(n)
 	var v := Look.vbox(0)
-	v.custom_minimum_size.x = 780
+	v.custom_minimum_size.x = 900
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(Look.label("Night %d" % n, "ChalkSmall"))
 	v.add_child(Look.gap(6))
@@ -30,9 +30,18 @@ func build() -> void:
 	v.add_child(Look.label("%s, %s" % [Look.temp(Facts.temperature(n)), Facts.sky(n)], "Chalk", true))
 	if str(i.get("brief", "")) != "":
 		v.add_child(Look.gap(14))
-		var b := Look.label(str(i.brief), "Italic", true)
-		b.add_theme_color_override("font_color", Look.CHALK_DIM)
-		v.add_child(b)
+		v.add_child(Look.label(str(i.brief), "Chalk", true))
+	var tasks: Variant = i.get("tasks", [])
+	if tasks is Array and tasks.size():
+		v.add_child(Look.gap(18))
+		v.add_child(Look.label("First", "ChalkSmall"))
+		v.add_child(Look.label(str(tasks[0].get("text", "")), "Chalk", true))
+	# Read once, in the dark, from a metre and a half: larger than the pages.
+	for l: Label in v.get_children().filter(func(c: Node) -> bool: return c is Label):
+		if l.theme_type_variation == &"Chalk":
+			l.add_theme_font_size_override("font_size", mini(Look.fs(31), 40))
+		elif l.theme_type_variation == &"ChalkSmall":
+			l.add_theme_font_size_override("font_size", mini(Look.fs(25), 33))
 	var center := CenterContainer.new()
 	center.set_anchors_preset(PRESET_FULL_RECT)
 	center.mouse_filter = MOUSE_FILTER_IGNORE

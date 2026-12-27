@@ -136,6 +136,8 @@ func _legs(only_hands: bool) -> void:
 	var hang := flat.slerp(_torso.basis.orthonormalized(), 0.35 + 0.65 * s)
 	_bone(1, Transform3D(hang, waist))
 	var hip := waist + hang * Vector3(0, -0.10, 0.045)
+	# the legs of a taller man are longer
+	var long := maxf(1.0, (hip.y - player.global_position.y - 0.09) / 0.85) * (1.0 - s) + s
 	var swing: float = sin(player._stride / 0.7 * PI) * clampf(player.speed / 1.5, 0.0, 1.0) * (1.0 if player._foot == 0 else -1.0)
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
@@ -143,10 +145,10 @@ func _legs(only_hands: bool) -> void:
 		var foot: Vector3 = player.global_position + flat * Vector3(0.11 * side, 0.09, 0.02 + swing * side * 0.22)
 		foot = foot.lerp(hj + _torso.basis * Vector3(0.06 * side, -0.86, 0.0), s)
 		var to := foot - hj
-		if to.length() > 0.86: foot = hj + to.normalized() * 0.86
-		var kn := elbow(hj, foot, 0.43, 0.45, (flat * Vector3(0.25 * side, 0.1, -1.0)).lerp(_torso.basis * Vector3(0.6 * side, 0, 0.4), s))
+		if to.length() > 0.86 * long: foot = hj + to.normalized() * 0.86 * long
+		var kn := elbow(hj, foot, 0.43 * long, 0.45 * long, (flat * Vector3(0.25 * side, 0.1, -1.0)).lerp(_torso.basis * Vector3(0.6 * side, 0, 0.4), s))
 		var f1: Vector3 = (-(flat.z)).lerp(-_torso.basis.z, s)
-		_bone(2 + i, Transform3D(_hang(hj - kn, f1), hj)); _bone(4 + i, Transform3D(_hang(kn - foot, f1), kn))
+		_bone(2 + i, Transform3D(_hang(hj - kn, f1) * Basis.from_scale(Vector3(1, long, 1)), hj)); _bone(4 + i, Transform3D(_hang(kn - foot, f1) * Basis.from_scale(Vector3(1, long, 1)), kn))
 
 
 ## +Y along up, -Z as near to ahead as it goes.

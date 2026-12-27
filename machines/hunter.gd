@@ -19,6 +19,8 @@ const FAN := 0.62                    # half width of the fan
 const BLOW := 60.0                   # joules of one solid blow with the skillet
 
 ## [zone, surface, bone, box size or (radius, height), offset from the bone]
+const PIN := [&"PIN_1", &"PIN_2", &"PIN_3"]
+const PIN_AGAIN := [&"PIN_3", &"PIN_2"]
 const PARTS := [
 	[&"umbilical", &"cable", B.UMB_C, Vector3(0.155, 0.32, 0.15), Vector3(0, 0, -0.005)],
 	[&"antenna", &"metal", B.ANTENNA, Vector3(0.07, 0.50, 0.07), Vector3(0, 0.25, 0)],
@@ -103,6 +105,8 @@ var _track_abs := -1.0
 var _track_done := -1.0
 var _track_t := 0.0
 var _spoke := {}
+var _pin_line := 0
+var _pin_next := 0.5
 var _pins := 0
 var _strike := -1.0
 var _home := Vector3.ZERO
@@ -730,8 +734,10 @@ func _go_state(s: StringName) -> void:
 func _say(line: StringName, gap := 9.0) -> float:
 	if now - float(_spoke.get(line, -100.0)) < gap:
 		return 0.0
-	_spoke[line] = now
-	return m.say(self, line)
+	var seconds: float = m.say(self, line)
+	if seconds > 0.0:
+		_spoke[line] = now
+	return seconds
 
 
 ## Look left, ahead, right, ahead: each held long enough for one sweep.
@@ -999,7 +1005,7 @@ func _searching(dt: float) -> void:
 		return
 	if _stage == 0:
 		if _search_i >= _search.size() or t_state > 110.0:
-			_say(&"SEARCH_END")
+			_say(&"SECTOR_CLEAR" if order.get("what", &"") == &"search" else &"SEARCH_END")
 			order_done.emit(&"search")
 			if not order.is_empty() and order.what == &"search":
 				order = {}
@@ -1149,12 +1155,13 @@ func _seize() -> void:
 	_halt()
 	_go_state(&"pin")
 	_stage_t = 0.0
+	_pin_line = 0
+	_pin_next = 0.5 if _pins < 2 else 0.15
 	Game.ask(Game.player, &"pinned", [self])
 
 
 func _hold(dt: float) -> void:
 	var k: RefCounted = m.senses
-	var was := _stage_t
 	_stage_t += dt
 	if not k.here:
 		_let_go(false)
@@ -1174,9 +1181,13 @@ func _hold(dt: float) -> void:
 	rig.arm_raise = [1.0, 0.25]
 	rig.look = k.head
 	rig.probe_to = 0.0
-	for l: Array in [[0.5, &"PIN_1"], [4.8, &"PIN_2"], [10.0, &"PIN_3"]]:
-		if was < l[0] and _stage_t >= l[0]:
-			_say(l[1], 3.0)
+	# each when the last has been said, in whatever language. The second time the consent is already on record
+	var words := PIN_AGAIN if _pins >= 2 else PIN
+	if _pin_line < words.size() and _stage_t >= _pin_next:
+		var seconds := _say(words[_pin_line], 0.0)
+		if seconds > 0.0:
+			_pin_line += 1
+			_pin_next = _stage_t + seconds + 0.5
 	if _pins >= 2 and _stage_t > 3.6 or _stage_t > 12.0:
 		if not Game.player.has_method("is_pinned"):       # Pekka counts for himself when he can
 			Events.player_down.emit(&"captured")

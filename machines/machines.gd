@@ -104,9 +104,15 @@ func _load() -> void:
 	_res.blur = r
 
 
-func _more(pool: Array[Node3D], script: GDScript, n: int) -> void:
+## Returns the last one made; null, and the pool as it was, when none can be: the unit's script does not compile, or this node
+## has not been in the tree yet and has nothing to build one from.
+func _more(pool: Array[Node3D], script: GDScript, n: int) -> Node3D:
+	var u: Node3D = null
 	for i in n:
-		var u: Node3D = script.new()
+		if _res.is_empty() or not script.can_instantiate():
+			push_error("machines: no unit can be built%s" % [" before _ready" if _res.is_empty() else ", its script does not compile"])
+			return null
+		u = script.new()
 		u.name = "%s%d" % ["Hunter" if script == Hunter else "Drone", pool.size() + 1]
 		u.unit = pool.size() + 1
 		u.build(self, _res)
@@ -114,6 +120,7 @@ func _more(pool: Array[Node3D], script: GDScript, n: int) -> void:
 		u.bind()
 		pool.append(u)
 		units.append(u)
+	return u
 
 
 # ================================================================================================== contract
@@ -131,8 +138,7 @@ func spawn(kind: StringName, pos: Vector3, opts := {}) -> Node3D:
 			u = x
 			break
 	if u == null and pool.size() < (POOL_DRONES if drone else POOL_HUNTERS):
-		_more(pool, Drone if drone else Hunter, 1)
-		u = pool[pool.size() - 1]
+		u = _more(pool, Drone if drone else Hunter, 1)
 	if u == null:
 		# the oldest wreck makes way
 		for x in pool:
@@ -240,8 +246,8 @@ func warm_up() -> void:
 		return
 	_warm = true
 	while hunters.size() < POOL_HUNTERS or drones.size() < POOL_DRONES:
-		if hunters.size() < POOL_HUNTERS: _more(hunters, Hunter, 1)
-		if drones.size() < POOL_DRONES: _more(drones, Drone, 1)
+		if hunters.size() < POOL_HUNTERS and _more(hunters, Hunter, 1) == null or drones.size() < POOL_DRONES and _more(drones, Drone, 1) == null:
+			return                         # said why; waiting for it would hang the loading screen
 		await get_tree().process_frame
 	var cam := get_viewport().get_camera_3d()
 	var h := hunters[POOL_HUNTERS - 1]
@@ -503,10 +509,10 @@ func whine(u: Node3D) -> void:
 
 # ================================================================================================== talk
 
-## One voice at a time, and never from too far to matter. Returns its length.
+## Never from too far to matter, and routine only into silence. Who may interrupt whom, and what has to wait, is Audio's
+## business (audio/speech.gd). Returns the seconds until the line is over, 0 when it is not said.
 func say(u: Node3D, line: StringName) -> float:
-	var urgent := line in [&"CRITICAL", &"PIN_1", &"PIN_2", &"PIN_3", &"RELEASED", &"CONTACT", &"HEAT_CONFIRMED", &"SURRENDER", &"RESTORED"]
-	if u._distance > (110.0 if u.kind == &"drone" else 75.0) or (time < _quiet_until and not urgent):
+	if u._distance > (110.0 if u.kind == &"drone" else 75.0) or (time < _quiet_until and int(Lines.RANK.get(line, 1)) == 0):
 		return 0.0
 	var seconds := 0.0
 	var text: String = Lines.LINES[line]["fi" if int(Settings.value("audio/directorate")) == 1 else "en"]
@@ -514,8 +520,9 @@ func say(u: Node3D, line: StringName) -> float:
 		seconds = Game.audio.speak(line, u)
 	else:
 		seconds = 1.0 + text.length() * 0.065
-	_quiet_until = time + seconds + 1.0
-	Events.machine_spoke.emit(u, line, text, seconds)
+	if seconds > 0.0:
+		_quiet_until = maxf(_quiet_until, time + seconds + 1.0)
+		Events.machine_spoke.emit(u, line, text, seconds)
 	return seconds
 
 

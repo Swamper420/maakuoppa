@@ -79,6 +79,12 @@ func grey(lo: float, hi: float, warm := 0.0) -> Color:
 func log_wall(a: Vector3, b: Vector3, n: Vector3, y0: float, top: Callable, arc := 1.75, segs := 9) -> void:
 	var y := y0
 	var prev := 0.0
+	var turned := Vector3.UP.cross(b - a).dot(n) < 0.0
+	# the earth behind: no daylight between the trunks, however they lie
+	room.use(Forge.EARTH, Color(0.8, 0.78, 0.76), 0.1)
+	room.sheet(6, 3, func(u: float, w: float) -> Vector3:
+		var p := a.lerp(b, u) - n * 0.075
+		return Vector3(p.x, lerpf(y0 - 0.05, top.call(a.lerp(b, u)) + 0.05, w), p.z), Vector2(a.distance_to(b), 2.2), null, turned)
 	while true:
 		var r := rng.randf_range(0.055, 0.074)
 		y += r * (1.0 if prev == 0.0 else 0.93)
@@ -94,7 +100,7 @@ func log_wall(a: Vector3, b: Vector3, n: Vector3, y0: float, top: Callable, arc 
 			var ph := rng.randf() * 10.0
 			room.sheet(segs + 7, 3, func(u: float, w: float) -> Vector3:
 				var bulge := sin(w * PI) * (0.020 + 0.016 * sin(u * 31.0 + ph) + 0.010 * sin(u * 77.0 + ph * 2.0))
-				return a.lerp(b, u) + Vector3.UP * (gap + (w - 0.5) * 0.062 + 0.006 * sin(u * 43.0 + ph)) - n * (0.030 - bulge), Vector2(a.distance_to(b), 0.09))
+				return a.lerp(b, u) + Vector3.UP * (gap + (w - 0.5) * 0.062 + 0.006 * sin(u * 43.0 + ph)) - n * (0.030 - bulge), Vector2(a.distance_to(b), 0.09), null, turned)
 		prev = r
 		y += r
 
@@ -115,20 +121,19 @@ func walls() -> void:
 	for s: float in [-1.0, 1.0]:
 		var a := Vector3(s * Plan.SLIT_HX, 0, -Z)
 		var b := Vector3(s * (X + 0.1), 0, -Z)
-		log_wall(b if s < 0 else a, a if s < 0 else b, Vector3.BACK, Plan.SLIT_LOW - 0.04, func(_p: Vector3) -> float: return 0.30, 1.75, 4)
+		log_wall(b if s < 0 else a, a if s < 0 else b, Vector3.BACK, Plan.SLIT_LOW - 0.04, func(_p: Vector3) -> float: return Plan.CEIL_FRONT + 0.05, 1.75, 4)
 	room.use(Forge.PINE, grey(0.9, 1.0), 0.4)
-	room.trunk(Vector3(-X, Plan.SLIT_HIGH + 0.068, -Z + 0.02), Vector3(X, Plan.SLIT_HIGH + 0.064, -Z + 0.02), 0.062, 0.058, 10, 9, 0.004)
+	for y: float in [Plan.SLIT_HIGH + 0.068, Plan.SLIT_HIGH + 0.185, Plan.SLIT_HIGH + 0.300]:
+		room.trunk(Vector3(-X, y, -Z + 0.02), Vector3(X, y - 0.004, -Z + 0.02), 0.062, 0.058, 10, 9, 0.004)
 	# back, either side of the doorway, and the header
 	for s: float in [-1.0, 1.0]:
 		var a := Vector3(s * Plan.PASS_HX, 0, Z)
 		var b := Vector3(s * (X + 0.1), 0, Z)
-		log_wall(a if s < 0 else b, b if s < 0 else a, Vector3.FORWARD, F, func(_p: Vector3) -> float: return 0.14, 1.75, 4)
+		log_wall(a if s < 0 else b, b if s < 0 else a, Vector3.FORWARD, F, func(_p: Vector3) -> float: return Plan.CEIL_BACK + 0.06, 1.75, 4)
 	room.use(Forge.PINE, grey(0.9, 1.0), 0.45)
-	room.trunk(Vector3(-0.8, 0.125, Z), Vector3(0.8, 0.12, Z), 0.06, 0.056, 10, 5, 0.004)
-	for p: Array in [[-X + 0.05, -0.62], [-X + 0.05, 1.42], [X - 0.05, -1.05], [X - 0.05, 0.78]]:
-		post(p[0], p[1], Plan.ceiling(p[1]) + 0.02, 0.05)
-	post(-Plan.PASS_HX - 0.035, Z - 0.02, 0.09, 0.052)
-	post(Plan.PASS_HX + 0.035, Z - 0.02, 0.09, 0.052)
+	room.trunk(Vector3(-0.8, Plan.CEIL_BACK + 0.045, Z), Vector3(0.8, Plan.CEIL_BACK + 0.04, Z), 0.06, 0.056, 10, 5, 0.004)
+	for p: Vector2 in Plan.POSTS:
+		post(p.x, p.y, Plan.ceiling(p.y) + 0.02, 0.05)
 
 
 func roof() -> void:
@@ -136,7 +141,7 @@ func roof() -> void:
 	const Z := Plan.HZ
 	# the beam that carries everything
 	room.use(Forge.PINE, Color(0.95, 0.92, 0.88), 0.35)
-	room.trunk(Vector3(-X - 0.05, Plan.ceiling(0.12) - 0.055, 0.12), Vector3(X + 0.05, Plan.ceiling(0.12) - 0.05, 0.12), 0.064, 0.058, 10, 12, 0.006)
+	room.trunk(Vector3(-X - 0.05, Plan.ceiling(Plan.BEAM_Z) - 0.055, Plan.BEAM_Z), Vector3(X + 0.05, Plan.ceiling(Plan.BEAM_Z) - 0.05, Plan.BEAM_Z), Plan.BEAM_R, 0.058, 10, 12, 0.006)
 	var x := -X + 0.02
 	while x < X:
 		var r := rng.randf_range(0.036, 0.052)
@@ -197,14 +202,15 @@ func floor_() -> void:
 	var top := F + Plan.STEP_H
 	room.use(Forge.PINE, Color(0.95, 0.9, 0.86), 0.1)
 	room.trunk(Vector3(-1.52, top - 0.052, Plan.STEP_Z + 0.02), Vector3(1.52, top - 0.050, Plan.STEP_Z + 0.02), 0.05, 0.046, 10, 10, 0.005)
-	room.trunk(Vector3(-1.52, top - 0.150, Plan.STEP_Z + 0.05), Vector3(1.52, top - 0.148, Plan.STEP_Z + 0.05), 0.052, 0.05, 10, 10, 0.005)
+	for y: float in [0.150, 0.250, 0.345]:
+		room.trunk(Vector3(-1.52, top - y, Plan.STEP_Z + 0.03 + y * 0.13), Vector3(1.52, top - y + 0.002, Plan.STEP_Z + 0.03 + y * 0.13), 0.052, 0.05, 10, 10, 0.005)
 	room.use(Forge.EARTH, Color(0.9, 0.88, 0.86), 0.12)
 	room.sheet(26, 7, func(u: float, w: float) -> Vector3:
 		var px := lerpf(-1.52, 1.52, u)
 		return Vector3(px, top - 0.012 + 0.006 * sin(px * 15.0 + w * 8.0) - 0.012 * exp(-px * px * 6.0), lerpf(-1.72, Plan.STEP_Z, w)), Vector2(3.0, 0.55))
 	room.sheet(22, 5, func(u: float, w: float) -> Vector3:
 		var px := lerpf(-0.74, 0.9, u)
-		return Vector3(px, lerpf(top - 0.17, F - 0.01, sqrt(w)) + 0.008 * sin(px * 21.0), lerpf(Plan.STEP_Z + 0.08, Plan.STEP_Z + 0.40, w)), Vector2(1.6, 0.4))
+		return Vector3(px, lerpf(top - 0.13, F - 0.01, w) + 0.008 * sin(px * 21.0), lerpf(Plan.STEP_Z + 0.08, Plan.STEP_Z + Plan.STEP_RUN - 0.02, w)), Vector2(1.6, 0.5))
 	for i in 10:
 		leaf.use(0, grey(0.7, 1.0), 0.15)
 		leaf.leaf(at(rng.randf_range(-0.8, 0.8), top + 0.004 + i * 0.0015, rng.randf_range(-1.6, -1.25), rng.randf() * TAU, -PI / 2), 0.2, 0.34, SPRUCE[i % 3], 0.01)
@@ -217,19 +223,19 @@ func passage() -> void:
 		# the trunks run on into the ground: drawn in full, the stairs hide their feet
 		var a := Vector3(s * P, 0, Plan.HZ)
 		var b := Vector3(s * P, 0, z1)
-		log_wall(b if s > 0 else a, a if s > 0 else b, Vector3(-s, 0, 0), F, func(p: Vector3) -> float: return minf(Plan.lid_y(maxf(p.z, 2.0)) - 0.02, 0.30), 1.75, 6)
+		log_wall(b if s > 0 else a, a if s > 0 else b, Vector3(-s, 0, 0), F, func(p: Vector3) -> float: return minf(Plan.lid_y(maxf(p.z, 2.0)) - 0.02, Plan.CEIL_BACK + 0.22), 1.75, 6)
 		room.use(Forge.PINE, grey(0.9, 1.05), 0.6)
-		room.trunk(Vector3(s * (P + 0.03), Plan.lid_y(1.9) - 0.075, 1.9), Vector3(s * (P + 0.03), Plan.lid_y(3.98) - 0.07, 3.98), 0.05, 0.046, 9, 6, 0.004)
+		room.trunk(Vector3(s * (P + 0.03), Plan.lid_y(1.9) - 0.075, 1.9), Vector3(s * (P + 0.03), Plan.lid_y(Plan.LID_B.y + 0.03) - 0.07, Plan.LID_B.y + 0.03), 0.05, 0.046, 9, 6, 0.004)
 	# header where the roof ends
 	room.use(Forge.PINE, Color.WHITE, 0.6)
-	room.trunk(Vector3(-P - 0.1, 0.27, Plan.OPEN_Z - 0.03), Vector3(P + 0.1, 0.27, Plan.OPEN_Z - 0.03), 0.055, 0.05, 9, 5, 0.004)
+	room.trunk(Vector3(-P - 0.1, Plan.LID_A.x - 0.09, Plan.OPEN_Z - 0.03), Vector3(P + 0.1, Plan.LID_A.x - 0.09, Plan.OPEN_Z - 0.03), 0.055, 0.05, 9, 5, 0.004)
 	room.use(Forge.MOSS, grey(0.8, 0.9), 0.7)
-	room.sheet(10, 5, func(u: float, w: float) -> Vector3: return Vector3(lerpf(-P, P, u), 0.17 + 0.012 * sin(u * 23.0 + w * 9.0), lerpf(Plan.HZ, Plan.OPEN_Z, w)), Vector2(1.1, 0.3), null, true)
+	room.sheet(10, 5, func(u: float, w: float) -> Vector3: return Vector3(lerpf(-P, P, u), Plan.CEIL_BACK + 0.16 + 0.012 * sin(u * 23.0 + w * 9.0), lerpf(Plan.HZ, Plan.OPEN_Z, w)), Vector2(1.1, 0.3), null, true)
 	# end wall under the outer edge
 	room.use(Forge.EARTH, Color.WHITE, 0.7)
 	room.box(at(0, -0.12, z1 + 0.05), Vector3(P * 2 + 0.1, 0.34, 0.1), 0)
 	# steps: a riser pole pegged in the slope and a tread of earth and twigs behind it
-	var n := 8
+	var n := 9
 	var run := Plan.RAMP_END - Plan.HZ
 	for i in n:
 		var z := Plan.HZ + run * i / n
@@ -238,7 +244,7 @@ func passage() -> void:
 		room.trunk(Vector3(-P - 0.02, y - 0.04, z + 0.05), Vector3(P + 0.02, y - 0.04 + rng.randf_range(-0.008, 0.008), z + 0.05), 0.043, 0.039, 9, 5, 0.005)
 		room.use(Forge.EARTH, grey(0.8, 1.0), 0.1 + 0.85 * i / n)
 		room.sheet(8, 3, func(u: float, w: float) -> Vector3: return Vector3(lerpf(-P, P, u), y - 0.012 + 0.008 * sin(u * 17.0 + i) - 0.014 * sin(u * PI), lerpf(z + 0.05, z + run / n + 0.08, w)), Vector2(1.1, 0.3))
-		room.sheet(6, 1, func(u: float, w: float) -> Vector3: return Vector3(lerpf(-P, P, u), lerpf(y - 0.08, y - 0.24, w), z + 0.055 + 0.03 * w), Vector2(1.1, 0.16))
+		room.sheet(6, 1, func(u: float, w: float) -> Vector3: return Vector3(lerpf(-P, P, u), lerpf(y - 0.08, y - 0.24, w), z + 0.055 + 0.03 * w), Vector2(1.1, 0.16), null, true)
 		if i < 5:
 			leaf.use(0, grey(0.8, 1.0), 0.2 + 0.1 * i)
 			leaf.leaf(at(rng.randf_range(-0.3, 0.3), y + 0.004, z + 0.2, rng.randf() * TAU, -PI / 2), 0.2, 0.36, SPRUCE[i % 3], 0.02)
@@ -406,7 +412,7 @@ func bunk() -> void:
 		return Vector3(x - over * 0.55, y - over * 1.9, lerpf(b.position.z + 0.05 + 0.03 * sin(u * 8.0), b.end.z - 0.34 + 0.04 * sin(u * 6.0), w)),
 		Vector2(0.8, 1.6), func(u: float, w: float) -> Color: return Color.WHITE * (0.72 + 0.4 * smoothstep(0.0, 0.6, absf(u - 0.5) * 2.0 + 0.3 * sin(w * 9.0))))
 	# wool blanket, thrown back towards the foot of the bunk
-	room.use(Forge.WOOL, Color(1.15, 1.1, 1.05))
+	room.use(Forge.WOOL, Color(2.1, 1.95, 1.8))
 	room.sheet(26, 34, func(u: float, w: float) -> Vector3:
 		var z := lerpf(b.position.z - 0.02, b.position.z + 1.02, w)
 		var x := lerpf(b.position.x + 0.03, b.end.x + 0.17, u)
@@ -440,8 +446,8 @@ func bunk() -> void:
 	room.trunk(Vector3(-1.47, -0.240, 0.782), Vector3(-1.428, -0.238, 0.782), 0.0018, 0.0026, 6, 1, 0.0)
 	# a string under the roof with mittens
 	room.use(Forge.HIDE, Color(0.7, 0.65, 0.55))
-	var s0 := Vector3(-1.40, 0.02, -1.0)
-	var s1 := Vector3(-0.62, 0.03, -1.42)
+	var s0 := Vector3(-1.39, 0.23, -0.50)          # over the foot of the bunk, out of the way of faces
+	var s1 := Vector3(-1.37, 0.24, 0.30)
 	var line := PackedVector3Array()
 	for k in 9: line.append(s0.lerp(s1, k / 8.0) - Vector3(0, 0.07 * sin(PI * k / 8.0), 0))
 	room.tube(line, 0.0018, 4)
@@ -516,7 +522,7 @@ func small_things() -> void:
 		var y := lerpf(0.0, 1.72, w)
 		var bend := 0.05 * sin(w * PI) - 0.13 * pow(maxf(w - 0.86, 0.0) / 0.14, 2.0)
 		var half := 0.036 * (1.0 if w < 0.9 else sqrt(maxf(1.0 - pow((w - 0.9) / 0.1, 2.0), 0.01)))
-		return Vector3(-1.36 + bend * 0.5 - 0.04 * w, F + 0.26 + y * 0.92, -1.36 + (u - 0.5) * 2.0 * half - 0.14 * w)
+		return Vector3(-1.36 + bend * 0.5 - 0.04 * w, F + Plan.STEP_H + 0.01 + y * 0.92, -1.36 + (u - 0.5) * 2.0 * half - 0.14 * w)
 	room.sheet(2, 22, ski, Vector2(0.075, 1.7), null, true)
 	room.sheet(2, 22, func(u: float, w: float) -> Vector3: return ski.call(u, w) + Vector3(-0.012, 0, 0), Vector2(0.075, 1.7))
 	# the shelf by the bunk for the notebook: a board on two pegs
@@ -663,7 +669,7 @@ func stash_things() -> void:
 	# listening antenna: wire up through the roof, and an earpiece
 	slot("ear", 0)
 	stash.use(Forge.TIN, Color(0.55, 0.55, 0.57))
-	stash.trunk(Vector3(1.38, -0.30, -1.30), Vector3(1.38, 0.30, -1.30), 0.007, 0.006, 8, 1, 0.0)
+	stash.trunk(Vector3(1.38, -0.30, -1.30), Vector3(1.38, Plan.CEIL_FRONT + 0.04, -1.30), 0.007, 0.006, 8, 1, 0.0)
 	stash.box(at(1.38, -0.36, -1.30), Vector3(0.075, 0.13, 0.045), 1, 0.006)
 	stash.use(Forge.LEATHER, Color(0.3, 0.3, 0.32))
 	stash.tube(PackedVector3Array([Vector3(1.36, -0.42, -1.30), Vector3(1.34, -0.55, -1.29), Vector3(1.35, -0.62, -1.24), Vector3(1.38, -0.56, -1.20), Vector3(1.40, -0.44, -1.19)]), 0.003, 5)
@@ -709,31 +715,31 @@ func hatch() -> void:
 	var n := 8
 	for i in n:
 		lid.use(Forge.BOARDS, grey(0.55, 0.85, 0.05), 0.45)
-		lid.box(at((i + 0.5) * w / n, 0.0, 1.02 + rng.randf_range(-0.012, 0.012)), Vector3(w / n - 0.004, 0.030, 2.05), 2)
-	for z: float in [0.28, 1.02, 1.76]:
+		lid.box(at((i + 0.5) * w / n, 0.0, Plan.LID_LEN * 0.5 + rng.randf_range(-0.012, 0.012)), Vector3(w / n - 0.004, 0.030, Plan.LID_LEN), 2)
+	for z: float in [0.28, Plan.LID_LEN * 0.5, Plan.LID_LEN - 0.29]:
 		lid.use(Forge.BOARDS, grey(0.6, 0.7, 0.05), 0.25)
 		lid.box(at(w * 0.5, -0.032, z), Vector3(w - 0.10, 0.034, 0.10), 0)
 	# hinges of belting, rope loop outside
-	for z: float in [0.28, 1.76]:
+	for z: float in [0.28, Plan.LID_LEN - 0.29]:
 		lid.use(Forge.LEATHER, Color(0.55, 0.5, 0.48))
 		lid.box(at(0.06, 0.019, z), Vector3(0.24, 0.007, 0.075), 0, 0.002)
 	lid.use(Forge.HIDE, Color(0.85, 0.75, 0.6), 0.3)
 	var loop := PackedVector3Array()
 	for i in 9:
 		var a := PI * i / 8.0
-		loop.append(Vector3(w - 0.10 + 0.012 * sin(a * 2.0), 0.050 + sin(a) * 0.092, 1.25 - cos(a) * 0.085))
+		loop.append(Vector3(w - 0.10 + 0.012 * sin(a * 2.0), 0.050 + sin(a) * 0.092, Plan.LID_GRIP - cos(a) * 0.085))
 	lid.tube(loop, 0.0105, 7)
 	# boughs tied over it
 	var l := Forge.new()
 	for i in 34:
 		l.use(0, grey(0.75, 1.0), rng.randf_range(0.45, 1.0))
-		l.leaf(at(rng.randf_range(0.05, w - 0.1), rng.randf_range(0.075, 0.13), rng.randf_range(0.1, 1.9), rng.randf_range(-0.9, 0.9) + (PI if i % 2 else 0.0), -PI / 2 + rng.randf_range(0.02, 0.22)), rng.randf_range(0.26, 0.36), rng.randf_range(0.5, 0.8), SPRUCE[i % 3], 0.10)
+		l.leaf(at(rng.randf_range(0.05, w - 0.1), rng.randf_range(0.075, 0.13), rng.randf_range(0.1, Plan.LID_LEN - 0.15), rng.randf_range(-0.9, 0.9) + (PI if i % 2 else 0.0), -PI / 2 + rng.randf_range(0.02, 0.22)), rng.randf_range(0.26, 0.36), rng.randf_range(0.5, 0.8), SPRUCE[i % 3], 0.10)
 	_save("lid_leaf", l.commit(_sway(l, func(_p: Vector3) -> float: return 0.25)), l.triangles())
 	# what lies on the lid: a thin pillow of snow, its edges ragged
 	var snow := Forge.new()
 	snow.sheet(18, 28, func(u: float, v: float) -> Vector3:
 		var rim := minf(minf(u, 1.0 - u) * 1.2, minf(v, 1.0 - v) * 2.0) + 0.025 * sin(u * 23.0) * sin(v * 31.0)
-		return Vector3(lerpf(-0.03, w + 0.03, u), -0.03 + 0.10 * smoothstep(0.0, 0.10, rim) + 0.022 * sin(u * 7.0 + v * 5.0) * smoothstep(0.05, 0.3, rim), lerpf(-0.04, 2.09, v)), Vector2(1, 1))
+		return Vector3(lerpf(-0.03, w + 0.03, u), -0.03 + 0.10 * smoothstep(0.0, 0.10, rim) + 0.022 * sin(u * 7.0 + v * 5.0) * smoothstep(0.05, 0.3, rim), lerpf(-0.04, Plan.LID_LEN + 0.04, v)), Vector2(1, 1))
 	_snow("lid_snow", snow, 0.35)
 
 
@@ -745,7 +751,7 @@ func _sway(f: Forge, k: Callable) -> Array:
 
 func mound_things() -> void:
 	# dead juniper: many thin stems from one root on either side of the slit, a few over it
-	for r: Array in [[Vector3(0.66, 0.0, -2.16), 34, 1.0], [Vector3(-0.74, 0.0, -2.12), 20, 0.8], [Vector3(0.05, 0.46, -1.96), 15, 0.62]]:
+	for r: Array in [[Vector3(0.66, 0.0, -2.16), 34, 1.0], [Vector3(-0.74, 0.0, -2.12), 20, 0.8], [Vector3(0.05, 0.66, -1.90), 15, 0.62]]:
 		for i in int(r[1]):
 			out_leaf.use(0, Color(rng.randf_range(1.3, 1.9), rng.randf_range(0.95, 1.2), rng.randf_range(0.6, 0.8)), rng.randf_range(0.1, 0.6))
 			var root: Vector3 = r[0]
@@ -754,15 +760,15 @@ func mound_things() -> void:
 			var h := rng.randf_range(0.45, 0.85) * float(r[2])
 			# keep the view open: nothing stands before the middle of the opening
 			var tip := x * Vector3(0, h, 0)
-			if absf(tip.x) < 0.42 and tip.y < 0.30 and tip.z < -1.9: continue
+			if absf(tip.x) < 0.42 and tip.y < Plan.SLIT_HIGH + 0.11 and tip.z < -1.9: continue
 			out_leaf.leaf(x, h * 0.42, h, TWIG if i % 3 else SPRUCE[i % 3], 0.06)
 	# hanging over the upper edge of the slit
 	for i in 11:
 		out_leaf.use(0, Color(1.5, 1.05, 0.7), 0.45)
-		out_leaf.leaf(at(-0.55 + i * 0.11, 0.36, -1.98, rng.randf_range(-0.3, 0.3), PI - rng.randf_range(0.25, 0.7)), 0.16, rng.randf_range(0.12, 0.20), TWIG, 0.03)
+		out_leaf.leaf(at(-0.55 + i * 0.11, Plan.SLIT_HIGH + 0.17, -1.98, rng.randf_range(-0.3, 0.3), PI - rng.randf_range(0.25, 0.7)), 0.16, rng.randf_range(0.12, 0.20), TWIG, 0.03)
 	# more boughs round the hatch and a few stuck in the mound
 	for i in 40:
-		var p := Vector3(rng.randf_range(0.70, 1.05) * (1.0 if i % 2 else -1.0), 0, rng.randf_range(1.7, 4.1))
+		var p := Vector3(rng.randf_range(0.70, 1.05) * (1.0 if i % 2 else -1.0), 0, rng.randf_range(1.7, 4.3))
 		p.y = Plan.hump(p.x, p.z) + 0.03
 		out_leaf.use(0, grey(0.75, 1.05), rng.randf_range(0.4, 1.0))
 		out_leaf.leaf(at(p.x, p.y, p.z, rng.randf() * TAU, -PI / 2 + rng.randf_range(0.05, 0.3)), 0.30, rng.randf_range(0.5, 0.75), SPRUCE[i % 3], 0.10)
@@ -774,9 +780,9 @@ func mound_things() -> void:
 	# frame under the lid's edge
 	for s: float in [-1.0, 1.0]:
 		out.use(Forge.PINE, Color(0.9, 0.9, 0.88), 0.9)
-		out.trunk(Vector3(s * (Plan.PASS_HX + 0.075), Plan.lid_y(1.86) - 0.065, 1.86), Vector3(s * (Plan.PASS_HX + 0.075), Plan.lid_y(4.02) - 0.06, 4.02), 0.055, 0.05, 9, 6, 0.004)
+		out.trunk(Vector3(s * (Plan.PASS_HX + 0.075), Plan.lid_y(1.86) - 0.065, 1.86), Vector3(s * (Plan.PASS_HX + 0.075), Plan.lid_y(Plan.LID_B.y + 0.07) - 0.06, Plan.LID_B.y + 0.07), 0.055, 0.05, 9, 6, 0.004)
 	out.use(Forge.PINE, Color(0.9, 0.9, 0.88), 0.95)
-	out.trunk(Vector3(-0.75, Plan.lid_y(4.0) - 0.075, 4.0), Vector3(0.75, Plan.lid_y(4.0) - 0.075, 4.0), 0.05, 0.05, 9, 4, 0.004)
+	out.trunk(Vector3(-0.75, Plan.lid_y(Plan.LID_B.y + 0.05) - 0.075, Plan.LID_B.y + 0.05), Vector3(0.75, Plan.lid_y(Plan.LID_B.y + 0.05) - 0.075, Plan.LID_B.y + 0.05), 0.05, 0.05, 9, 4, 0.004)
 	out.trunk(Vector3(-0.75, Plan.lid_y(1.86) - 0.055, 1.88), Vector3(0.75, Plan.lid_y(1.86) - 0.055, 1.88), 0.05, 0.05, 9, 4, 0.004)
 
 
@@ -786,16 +792,18 @@ func _mound() -> void:
 	var step := 0.14
 	var e := Plan.EDGE.grow(0.45)
 	var xs := Plan.cuts(e.position.x, e.end.x, step, [-Plan.PASS_HX, Plan.PASS_HX])
-	var zs := Plan.cuts(e.position.y, e.end.y, step, [-1.72, Plan.OPEN_Z, Plan.LID_B.y])
+	var zs := Plan.cuts(e.position.y, e.end.y, step, [Plan.SLIT_OUT, -1.72, Plan.OPEN_Z, Plan.LID_B.y])
 	for z in zs:
 		for x in xs:
 			var d := 0.03
 			f.v(Vector3(x, Plan.hump(x, z), z), Vector3(Plan.hump(x - d, z) - Plan.hump(x + d, z), 2.0 * d, Plan.hump(x, z - d) - Plan.hump(x, z + d)).normalized(), Vector2(x, z))
 	for j in zs.size() - 1:
 		for i in xs.size() - 1:
-			if Plan.in_opening((xs[i] + xs[i + 1]) * 0.5, (zs[j] + zs[j + 1]) * 0.5): continue
+			var mid := Vector2(xs[i] + xs[i + 1], zs[j] + zs[j + 1]) * 0.5
+			if Plan.in_opening(mid.x, mid.y) or Plan.in_slit(mid.x, mid.y): continue
 			var q := j * xs.size() + i
 			f.quad(q, q + 1, q + xs.size() + 1, q + xs.size())
+	f.sheet(16, 10, Plan.brow, Vector2(1, 1), null, true)
 	_snow("mound", f, 0.42)
 
 
@@ -867,13 +875,13 @@ func _light() -> void:
 	const X := Plan.HX + 0.06
 	const Z := Plan.HZ + 0.06
 	for s: float in [-1.0, 1.0]:
-		shell.box(at(s * (X + 0.05), -0.7, 0), Vector3(0.1, 2.4, Z * 2.2))
-		shell.box(at(s * ((Plan.PASS_HX + X) * 0.5 + 0.03), -0.75, Z + 0.05), Vector3(X - Plan.PASS_HX, 2.3, 0.1))
-		shell.box(at(s * ((Plan.SLIT_HX + X) * 0.5 + 0.02), 0.05, -Z - 0.08), Vector3(X - Plan.SLIT_HX, 0.7, 0.1))
-		shell.box(at(s * (Plan.PASS_HX + 0.11), -0.8, 2.9), Vector3(0.1, 2.2, 2.4))
-	shell.box(at(0, -1.0 + Plan.SLIT_LOW * 0.5 - 0.03, -Z - 0.08), Vector3(X * 2, 2.0 + Plan.SLIT_LOW, 0.1))
+		shell.box(at(s * (X + 0.05), -0.72, 0), Vector3(0.1, 2.9, Z * 2.2))
+		shell.box(at(s * ((Plan.PASS_HX + X) * 0.5 + 0.03), -0.82, Z + 0.05), Vector3(X - Plan.PASS_HX, 2.7, 0.1))
+		shell.box(at(s * ((Plan.SLIT_HX + X) * 0.5 + 0.02), 0.13, -Z - 0.08), Vector3(X - Plan.SLIT_HX, 0.9, 0.1))
+		shell.box(at(s * (Plan.PASS_HX + 0.11), -0.80, (Plan.HZ + Plan.RAMP_END) * 0.5 + 0.1), Vector3(0.1, 2.6, Plan.RAMP_END - Plan.HZ + 0.2))
+	shell.box(at(0, -1.1 + Plan.SLIT_LOW * 0.5 - 0.03, -Z - 0.08), Vector3(X * 2, 2.2 + Plan.SLIT_LOW, 0.1))
 	shell.box(at(0, Plan.SLIT_HIGH + 0.18, -Z - 0.08), Vector3(X * 2, 0.3, 0.1))
-	shell.box(at(0, 0.32, 0.0, 0, atan2(Plan.CEIL_FRONT - Plan.CEIL_BACK, Z * 2)), Vector3(X * 2, 0.06, Z * 2 + 0.3))
+	shell.box(at(0, (Plan.CEIL_BACK + Plan.CEIL_FRONT) * 0.5 + 0.15, 0.0, 0, atan2(Plan.CEIL_FRONT - Plan.CEIL_BACK, Z * 2)), Vector3(X * 2, 0.06, Z * 2 + 0.3))
 	shell.box(at(0, F - 0.1, 0), Vector3(X * 2, 0.1, Z * 2))
 	for i in shell.idx: faces.append(shell.pos[i])
 	while tone_of.size() < faces.size() / 3: tone_of.append(0.1)
@@ -881,7 +889,7 @@ func _light() -> void:
 	solid.create_from_faces(faces)
 	_portal = {
 		slit = _grid(Vector3(-Plan.SLIT_HX, Plan.SLIT_LOW, -Plan.HZ - 0.19), Vector3(Plan.SLIT_HX * 2, 0, 0), Vector3(0, Plan.SLIT_HIGH - Plan.SLIT_LOW, 0), 6, 2),
-		hatch = _grid(Vector3(-Plan.PASS_HX, Plan.lid_y(1.98) + 0.02, 1.98), Vector3(Plan.PASS_HX * 2, 0, 0), Vector3(0, Plan.lid_y(3.9) - Plan.lid_y(1.98), 1.92), 3, 5),
+		hatch = _grid(Vector3(-Plan.PASS_HX, Plan.lid_y(1.98) + 0.02, 1.98), Vector3(Plan.PASS_HX * 2, 0, 0), Vector3(0, Plan.lid_y(Plan.LID_B.y - 0.05) - Plan.lid_y(1.98), Plan.LID_B.y - 0.05 - 1.98), 3, 5),
 	}
 	light_of.resize(faces.size() / 3)
 	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(_light_face, light_of.size()))
@@ -894,7 +902,9 @@ func _light() -> void:
 		lit[_job] = _res
 	for e: Forge in [lid, out]:
 		var o := []
-		for p in e.pos: o.append(Vector4(0, 0, 0, 0.10 if e == lid and p.y < -0.012 else 0.85))
+		for p in e.pos:
+			var under: bool = e == lid and p.y < -0.012
+			o.append(Vector4(lerpf(0.13, 0.04, clampf(p.z / Plan.LID_LEN, 0.0, 1.0)) if under else 0.0, 0, 0, 0.10 if under else 0.85))
 		lit[e] = o
 	lit[out_leaf] = _sway(out_leaf, func(p: Vector3) -> float: return clampf((p.y - 0.1) * 2.0, 0.0, 1.0))
 
@@ -922,7 +932,7 @@ func _direct(p: Vector3, n: Vector3, two_sided := false) -> Vector3:
 		for o: Vector3 in [Vector3(0.014, -0.014, 0), Vector3(-0.012, -0.014, 0.012), Vector3(0, -0.014, -0.014)]:
 			if _clear(p, Plan.LED + o): hits += 1
 		var down := lerpf(0.35, 1.0, smoothstep(-0.5, 0.4, l.y / d))             # the diode looks down
-		r.x = c * hits / 3.0 * down / (d * d + 0.02) * 0.34
+		r.x = c * hits / 3.0 * down / (d * d + 0.02) * 0.72
 	var k := 1
 	for id: String in ["slit", "hatch"]:
 		var s: Array = _portal[id]

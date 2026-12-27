@@ -27,11 +27,19 @@ static func needs_met(e: Dictionary) -> bool:
 	return (bool(v) if v is bool else float(v) != 0.0) == want and needs_met(Settings.by_key[need])
 
 
+## A value with an "unset" lowest step that has not been given.
+static func unentered(key: String) -> bool:
+	var e: Dictionary = Settings.by_key[key]
+	return e.has("unset") and is_equal_approx(float(Settings.value(key)), e.min)
+
+
 static func text_of(e: Dictionary, v: Variant) -> String:
 	match e.type:
 		"bool": return "On" if v else "Off"
 		"enum": return str(e.options[int(v)])
 		"binding": return Bindings.name_of(str(v))
+	if e.has("unset") and is_equal_approx(float(v), e.min):
+		return e.unset
 	if e.get("pct", false):
 		return "%d %%" % roundi(float(v) * 100.0)
 	var st: float = e.get("step", 1.0)
@@ -62,6 +70,12 @@ func setup(e: Dictionary, menu: Control, widget_w: float) -> Control:
 			s.lo = e.min; s.hi = e.max; s.inc = e.step
 			s.whole = e.type == "int"
 			s.default_value = float(e.default)
+			if e.has("unset"):       # a measure that is entered once and has to be right
+				s.unset = true
+				s.start = e.start
+				s.steps = true
+				s.value_w = 158.0
+				widget_w *= 1.5 / pow(maxf(1.0, Look.text_scale), 0.45)
 			s.on_release = e.key in ["access/text_scale", "ui/menu_distance"]
 			s.format = func(v: float) -> String: return text_of(e, v)
 			widget = s

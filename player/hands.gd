@@ -4,6 +4,9 @@ extends Node
 
 const REACH := 0.14
 const BITES := 4
+const FIRST_BITE := 0.22                # at the mouth, before the teeth close
+const NEXT_BITE := 0.70
+const MUNCH := [0.16, 0.34, 0.50]      # jaw after each bite, felt in the hand that fed him
 
 class Hand:
 	var i := 0
@@ -21,6 +24,8 @@ class Hand:
 	var near: Node3D                       # what would be taken now
 	var bite_t := 0.0
 	var bites := 0
+	var munch := 9.0                       # since the last bite
+	var fed := false                       # food is at the mouth
 	var free_t := 9.0
 
 var player: CharacterBody3D
@@ -57,7 +62,7 @@ func reachable(i: int, reach := REACH) -> Node3D:
 func grab(i: int, n: Node3D) -> bool:
 	var x := h[i]
 	if n == null or is_instance_valid(x.obj) or not is_instance_valid(n): return false
-	x.obj = n; x.near = null; x.bites = 0; x.bite_t = 0.35; x.snow = false
+	x.obj = n; x.near = null; x.bites = 0; x.bite_t = FIRST_BITE; x.fed = false; x.snow = false
 	n.grabbed(i)
 	player.haptic(i, 0.35, 0.03)
 	return true
@@ -101,7 +106,9 @@ func draw(i: int, it: Item) -> bool:
 # ---------------------------------------------------------------- frame
 func update(delta: float) -> void:
 	carry.clean()
-	for x in h: x.palm = x.palm * player.feel.tremor(x.i)
+	for x in h:
+		x.palm = x.palm * player.feel.tremor(x.i)
+		_munch(x, delta)
 	# the hand that holds the item first, then the one that works on it
 	var first := 0 if h[0].obj is Item and not (h[1].obj is Item) else 1
 	if h[first].obj == null: first = 1 - first
@@ -139,14 +146,45 @@ func _shown(x: Hand) -> Transform3D:
 
 
 # ---------------------------------------------------------------- mouth
+## Is what this hand holds at the mouth? The food itself counts, not only the palm behind it, and once he is eating
+## the hand may wander a little.
+func at_mouth(i: int, mouth: Vector3) -> bool:
+	var x := h[i]; var it := item(i); var slack := 0.04 if x.fed else 0.0
+	var near := x.palm.origin.distance_to(mouth) < 0.135 + slack
+	if it and not near and (carry.use_of(it) == "food" or it.kind == &"twig"):
+		near = it.global_position.distance_to(mouth) < 0.105 + slack
+	return near
+
+
+func _munch(x: Hand, delta: float) -> void:
+	if x.munch > 1.0: return
+	for t: float in MUNCH:
+		if x.munch < t and x.munch + delta >= t: player.haptic(x.i, 0.14, 0.025)
+	x.munch += delta
+
+
+## Let go at the lips: the last of a small thing goes in whole. False when there is more than a mouthful or two left.
+func pop_in(i: int) -> bool:
+	var it := item(i)
+	if it == null or carry.use_of(it) != "food" or not it.has_method("bite") or int(it.bites_left) > 2: return false
+	while item(i) == it:
+		h[i].bite_t = 0.0
+		if not chew(i, 0.0): break
+	return true
+
+
 ## Food held at the mouth is bitten off piece by piece. Returns true while chewing.
 func chew(i: int, delta: float) -> bool:
 	var it := item(i)
 	if it == null or carry.use_of(it) != "food": return false
 	var x := h[i]
+	if not x.fed:
+		x.fed = true
+		x.bite_t = maxf(x.bite_t, FIRST_BITE) if delta > 0.0 else x.bite_t
+		player.haptic(i, 0.12, 0.02)
 	x.bite_t -= delta
 	if x.bite_t > 0.0: return true
-	x.bite_t = 0.60
+	x.bite_t = NEXT_BITE; x.munch = 0.0
 	var kcal: float = Defs.item(it.kind).kcal
 	# Loose food owns its remaining portions across drops, stowing and saves.
 	var total := BITES
@@ -160,8 +198,9 @@ func chew(i: int, delta: float) -> bool:
 		finished = x.bites >= total
 	player.body.eat(kcal / total)
 	player.bitten(it.kind, x.bites, i)
-	if x.bites == 1 or x.bites == 3:
-		Game.ask(Game.audio, &"play_chew", [it.kind, player.head_position()])
+	player.haptic(i, 0.65, 0.045)
+	player.feel.crumbs(it.kind, it.global_position)
+	Game.ask(Game.audio, &"play_chew", [it.kind, player.head_position()])
 	if finished:
 		let_go(i)
 		Game.ask(Game.arms, &"remove_item", [it])

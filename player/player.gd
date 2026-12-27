@@ -16,6 +16,7 @@ const CROUCH := 0.9
 const CRAWL := 0.5
 const EYES := [1.62, 1.00, 0.27]         # above his feet, knees, belly
 const STEP := 0.45
+const STEP_IN := 0.40                    # under a roof: over the firing step, not onto the bunk
 const RADIUS := 0.24
 const PIN_TIME := [11.0, 3.0]            # seconds to break free, the first time and after it
 
@@ -188,8 +189,8 @@ func slide(motion: Vector3, own := false) -> void:
 func _fit(p: Vector3) -> void:
 	var c := _shape.shape as CapsuleShape3D
 	var under := maxf(p.y, minf(land.top(p.x, p.z), p.y + 1.2))
-	var low := under + (STEP if stance != S.PRONE else 0.22) - p.y
-	var high := maxf(eye + 0.10, low + 0.36)
+	var low := under + (0.22 if stance == S.PRONE else STEP_IN if land.indoors(p) else STEP) - p.y
+	var high := maxf(eye - 0.16, low + 0.36)      # shoulders. What his head meets is the business of the rig
 	var r := RADIUS if stance != S.PRONE else 0.18
 	if absf(c.height - (high - low)) > 0.01 or absf(_shape.position.y - (low + high) * 0.5) > 0.01 or c.radius != r:
 		c.radius = r; c.height = maxf(high - low, r * 2.0); _shape.position.y = (low + high) * 0.5
@@ -241,11 +242,13 @@ func headroom(s: int) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
 
 
-## Height of something solid above his feet, or a large number.
+## Height of something solid over his head, above his feet, or a large number.
 func ceiling() -> float:
-	_ray.from = global_position + Vector3(0, 0.6, 0); _ray.to = global_position + Vector3(0, 2.0, 0)
+	var h := head_position(); var p := global_position
+	if Vector2(h.x - p.x, h.z - p.z).length() > 0.8: h = p
+	_ray.from = Vector3(h.x, p.y + 0.6, h.z); _ray.to = Vector3(h.x, p.y + 3.2, h.z)
 	var hit := get_world_3d().direct_space_state.intersect_ray(_ray)
-	return hit.position.y - global_position.y if hit else 9.0
+	return hit.position.y - p.y if hit else 9.0
 
 
 func set_stance(s: int) -> bool:
@@ -391,7 +394,7 @@ func pinned(by: Node3D) -> void:
 	digger.reset(); wish = Vector3.ZERO
 	rig.held_down(true); feel.jolt(1.0)
 	if int(Settings.value("aid/prompts")) > 0:
-		var btn := "A" if int(Settings.value("vr/dominant_hand")) == 1 else "X"
+		var btn: String = Game.ask(Game.ui, &"control", [&"weapon"], "A" if int(Settings.value("vr/dominant_hand")) == 1 else "X")
 		Events.prompt.emit("Pinned. Tap %s for the skillet and strike the optics." % btn, 5.0)
 
 
@@ -421,6 +424,8 @@ func place(xf: Transform3D, s: int = S.STAND) -> void:
 func camera() -> Camera3D: return rig.cam
 func head() -> Transform3D: return rig.head
 func head_position() -> Vector3: return rig.head.origin
+## The button "I am standing straight" of the settings page.
+func calibrate_height() -> bool: return rig.has_method("calibrate_height") and rig.calibrate_height()
 func look_dir() -> Vector3: return -rig.head.basis.z
 func feet_position() -> Vector3: return global_position
 func flat_dir() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))

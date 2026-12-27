@@ -84,6 +84,39 @@ func _frost_text() -> String:
 	return "; ".join(out)
 
 
+## What was to be done, and what was.
+func _tasks(v: VBoxContainer) -> void:
+	var all: Variant = r.get("tasks", [])
+	if not all is Array or all.is_empty():
+		_line(v, "Task", "Done" if r.get("task_done", false) else "Not done")
+		return
+	var done := []
+	var left := []
+	for t: Dictionary in all:
+		(done if t.done and not t.get("skipped", false) else left).append(str(t.label))
+	if left.is_empty():
+		_line(v, "Work", "All done", ", ".join(done) + ".")
+	else:
+		_line(v, "Work", "%d of %d done" % [done.size(), all.size()], "Not done: %s." % ", ".join(left), true)
+	var more: Variant = r.get("extras", [])
+	for t: Dictionary in more if more is Array else []:
+		_line(v, "On the way", str(t.label), "Done." if t.done else "Left where it was.")
+
+
+## On a lost night: how far he had come, and what to do differently, in his own hand.
+func _lesson(s: Container, style: String) -> void:
+	var left := []
+	var all: Variant = r.get("tasks", [])
+	for t: Dictionary in all if all is Array else []:
+		if not t.done:
+			left.append(str(t.label).to_lower())
+	var text := str(r.get("lesson", ""))
+	if left.size():
+		text += ("\n" if text != "" else "") + "Still to do that night: %s." % ", ".join(left)
+	if text != "":
+		s.add_child(Look.label(text, style, true))
+
+
 func _lived() -> void:
 	var s := sheet(SHEET, 60)
 	heading(s, "Night %d. %s" % [_n(), _name()], Facts.date(_n()))
@@ -98,6 +131,7 @@ func _lived() -> void:
 	rd.add_child(v)
 	cols.add_child(rd)
 	var out := maxf(_hour() - 20.0, 0.0)
+	_tasks(v)
 	_line(v, "Hours", Look.duration(out), "20:00 to %s" % Look.hour(_hour()))
 	var ate := roundi(float(r.get("eaten_kcal", 0.0)))
 	var need := roundi(float(r.get("needed_kcal", 900.0)))
@@ -114,7 +148,6 @@ func _lived() -> void:
 	if units.is_empty() and int(r.get("machines", 0)) > 0: units.append(str(int(r.machines)))
 	_line(v, "Units stopped", ", ".join(units) if units.size() else "None", "" if units.is_empty() else "They will be missed.")
 	_line(v, "Bolts loosed", str(int(r.get("shots", 0))))
-	_line(v, "Task", "Done" if r.get("task_done", false) else "Not done")
 	var got := []
 	for k: Variant in r.get("salvage", {}):
 		if int(r.salvage[k]) > 0:
@@ -136,7 +169,17 @@ func _lived() -> void:
 	var e := Look.label(text, "Hand", true)
 	e.add_theme_constant_override("line_spacing", roundi(-4 * Look.text_scale))
 	jr.add_child(e)
-	right.add_child(Look.gap(20))
+	var next: Variant = r.get("next", {})
+	if next is Dictionary and next.has("name"):
+		right.add_child(Look.gap(12))
+		right.add_child(Look.line(Color(Look.INK, 0.22), 1))
+		right.add_child(Look.gap(10))
+		right.add_child(Look.label("Tomorrow: %s, %s" % [next.name, next.get("gloss", "")], "Sub", true))
+		right.add_child(Look.label(str(next.get("brief", "")), "Small", true))
+		if str(r.get("affordable", "")) != "":
+			right.add_child(Look.gap(6))
+			right.add_child(Look.label("The shelf holds enough for a new part: %s. Fit it at the bench before you go." % r.affordable, "Small", true))
+	right.add_child(Look.gap(16))
 	_answers(right, ["Sleep", &"next_night"], Rect2())
 
 
@@ -150,6 +193,8 @@ func _frozen() -> void:
 	s.add_child(Look.gap(40))
 	var t := str(r.get("text", ""))
 	s.add_child(Look.label(t if t != "" else "He sat down in the snow for a moment.", "Italic", true))
+	s.add_child(Look.gap(24))
+	_lesson(s, "")
 	s.add_child(Look.fill(Look.gap(10), false, true))
 	_answers(s, ["Dusk again", &"retry_night"], Rect2())
 
@@ -196,5 +241,7 @@ func _receipt() -> void:
 	s.add_child(Look.label("THE DIRECTORATE THANKS THE UNIT FOR ITS COOPERATION. NO SIGNATURE IS REQUIRED.", "Machine", true))
 	s.add_child(Look.gap(12))
 	s.add_child(Look.line(Look.INK, 2))
-	s.add_child(Look.gap(20))
+	s.add_child(Look.gap(10))
+	_lesson(s, "Hand")
+	s.add_child(Look.gap(12))
 	_answers(s, ["Dusk again", &"retry_night"], Rect2())

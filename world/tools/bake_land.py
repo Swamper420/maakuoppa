@@ -351,7 +351,7 @@ def main(out):
 
     # ---- the pit. Whole metre vertices: lowered to two metres beside the middle, the land is whole again one metre further out.
     pit = (np.abs(x - dug[0]) <= 2) & (z >= dug[1] - 2) & (z <= dug[1] + 4)
-    pit_floor = dug_level - 1.75 - .35
+    pit_floor = dug_level - 1.90 - .20
     top[pit] = pit_floor
     color[pit] = (0, .6, .8, 0)
 

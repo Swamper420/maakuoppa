@@ -1,7 +1,8 @@
 extends RefCounted
 ## Every user-facing option. Owned by core. The settings pages are generated from this table and
 ## tests/check_settings.sh checks that every key is consumed by a module, so no option may be a dud.
-## entry: {key, section, group, label, type, default, tip, [min,max,step,unit,pct], [options], [needs]}
+## entry: {key, section, group, label, type, default, tip, [min,max,step,unit,pct], [options], [needs],
+## unset: what the lowest value is called when it means "not entered", start: the first value after it}
 
 const CUSTOM_PRESET := 4
 const PRESET_NAMES := ["Steam Frame", "Low", "Medium", "High", "Custom"]
@@ -76,7 +77,7 @@ static func build(steam_frame: bool = is_steam_frame()) -> Array:
 	_b("game/tracks", "Machines follow tracks", true, "Hunter-Killers read your footprints. Snowfall fills them in.")
 	_b("game/overdraw", "The bow can break", true, "Holding the Mättääjä past full draw may snap the ski.")
 	_grp = "Field notes"
-	_o("aid/prompts", "Written prompts", 1, ["Off", "First nights", "Always"], "Short instructions in the field. The body, the snow and the sky tell you the rest.")
+	_o("aid/prompts", "Written prompts", 1, ["Off", "When needed", "Always"], "The task and how it is done, in the field. When needed: while a thing is new, and when you get nowhere. The watch shows the task and the way at any time.")
 	_b("aid/status", "Status readout", false, "Shows core temperature, energy and exposure as figures while playing.")
 	_b("aid/outline", "Mark forage and salvage", true, "Faint highlight on things within reach.")
 	_b("aid/aim", "Bolt path", true, "Draws where a bolt will fly.")
@@ -113,7 +114,7 @@ static func build(steam_frame: bool = is_steam_frame()) -> Array:
 	_grp = "Body"
 	_o("vr/posture", "Play posture", 0, ["Standing", "Seated"], "Seated raises you to standing height and puts crouching and lying down on a button.")
 	_o("vr/dominant_hand", "Trigger hand", 1, ["Left", "Right"], "Holds the Mättääjä and the skillet.")
-	_r("vr/height_offset", "Height adjustment", 0.0, [-0.5, 0.8, 0.01], "m", "Raises or lowers your view.")
+	_r("vr/player_height", "Your height", 139.0, [139.0, 215.0, 1.0], "cm", "Your real standing height without shoes. Stand straight when you set it.", {unset = "From headset", start = 175.0})
 	_b("vr/stance_button", "Stance button", true, "Go down to a crouch and to your belly with a button as well as with your body.")
 	_b("vr/boundary_fade", "Fade in walls", true, "Darkens the view if your head goes inside something solid.")
 	_sec = "Controls"
@@ -132,9 +133,9 @@ static func build(steam_frame: bool = is_steam_frame()) -> Array:
 	_r("audio/sfx", "Effects", 1.0, [0.0, 1.0, 0.05], "", "Snow, bow, machines.", {pct = true})
 	_r("audio/ambience", "Forest", 0.8, [0.0, 1.0, 0.05], "", "Wind, creaking trunks, ice.", {pct = true})
 	_r("audio/voice", "Voices", 1.0, [0.0, 1.0, 0.05], "", "The Directorate, and your own breath.", {pct = true})
-	_r("audio/ui", "Menus", 0.6, [0.0, 1.0, 0.05], "", "Paper and pencil.", {pct = true})
+	_r("audio/ui", "Menus", 0.6, [0.0, 1.0, 0.05], "", "Paper and pencil, and the music between nights.", {pct = true})
 	_grp = "Sound"
-	_o("audio/directorate", "Directorate speaks", 0, ["English", "Finnish"], "Language of the machines.")
+	_o("audio/directorate", "Directorate speaks", 1, ["English", "Finnish"], "Language of the machines.")
 	_sec = "Accessibility"
 	_grp = "Sight and sound"
 	_b("access/captions", "Captions", true, "Writes out speech.")

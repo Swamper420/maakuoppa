@@ -4,7 +4,7 @@ extends Node3D
 ## nights.gd    what each night is           tasks.gd     which written task is current
 ## director.gd  who walks where and when     writing.gd   every word
 ## dugout.gd    the place and its handles    bench.gd     papers, shelf, bolts
-## save.gd      the file
+## save.gd      the file                    guide.gd      where the task is, how it is done, when to say so
 
 const Nights := preload("res://camp/nights.gd")
 const Tasks := preload("res://camp/tasks.gd")
@@ -15,6 +15,7 @@ const Dugout := preload("res://camp/dugout.gd")
 const Bench := preload("res://camp/bench.gd")
 const Director := preload("res://camp/director.gd")
 const Things := preload("res://camp/things.gd")
+const Guide := preload("res://camp/guide.gd")
 
 const DAY_KCAL := 110.0              # a day under the ground, asleep, beyond what the tin replaces unseen
 const FULL := 2300.0
@@ -24,6 +25,7 @@ const TIN_FOOD: Array[StringName] = [&"puolukka", &"ration", &"sammal", &"mushro
 
 var campaign := {}
 var tasks := Tasks.new()
+var guide := Guide.new()
 var dugout: Dugout
 var bench: Bench
 var director: Director
@@ -45,9 +47,11 @@ var _prompted := {}
 var _night_minutes := 14.0
 var _prompts := 1
 var _warm := 0.0
+var _place_t := 0.0
 
 
 func _ready() -> void:
+	guide.camp = self
 	dugout = Dugout.new()
 	dugout.name = "Dugout"
 	add_child(dugout)
@@ -66,6 +70,7 @@ func _ready() -> void:
 	campaign = _fresh()
 	tasks.changed.connect(_task_changed)
 	tasks.finished.connect(_task_finished)
+	tasks.extra_finished.connect(_extra_finished)
 	dugout.bunk_used.connect(_on_bunk)
 	dugout.notebook_used.connect(func(_h: int) -> void: Game.ask(Game.ui, &"open_notebook", ["task"]))
 	dugout.warmer_used.connect(_on_warmer)
@@ -83,6 +88,7 @@ func _ready() -> void:
 
 func _listen() -> void:
 	Events.ate.connect(_on_ate)
+	Events.wrist_read.connect(func() -> void: guide.wrist_read())
 	Events.snow_dug.connect(func(_p: Vector3, _h: int, _d: float, _a: float) -> void: _count(&"digs"))
 	Events.bolt_fired.connect(func(_b: Dictionary) -> void: _count(&"shots"))
 	Events.machine_destroyed.connect(_on_destroyed)
@@ -255,7 +261,8 @@ func start_night(n: int) -> void:
 		_hold = 0.0 if _night.tasks[0].type in [&"survive", &"sweep"] else 240.0
 	things.place(_night)
 	Game.ask(Game.machines, &"set_alert", [int(campaign.alert), &"dusk"])
-	tasks.setup(_night.tasks)
+	tasks.setup(_night.tasks, _night.get("extras", []))
+	guide.reset()
 	if not Save.write(_dusk()):
 		Events.caption.emit("The notebook will not take the pencil. This night is not saved.", &"note", 6.0)
 	if Game.machines and Game.machines.has_method(&"warm_up") and not Game.has_arg("no-warm"):
@@ -292,6 +299,7 @@ func end_night(result: Dictionary) -> void:
 			kept.totals.lost = campaign.totals.lost
 			Save.write(kept)
 		r.text = Writing.lost(r.reason, _clock)
+		r.lesson = Writing.lesson(r.reason, guide.words())
 	Events.night_over.emit(r.night, r)
 	Events.fade.emit(1.0, 2.2 if r.survived else 1.4)
 	var ticket := _starting
@@ -328,8 +336,46 @@ func night_info(n: int) -> Dictionary:
 
 func objective() -> Dictionary:
 	var o := tasks.objective()
+	var t := tasks.current()
 	o.night = night()
+	o.state = Writing.progress(t, guide.carried(t.kind) if t.get("type", &"") == &"bring" and Game.playing() else 0)
+	o.where = ""
+	o.how = ""
+	o.pos = Vector3.INF
+	if not Game.playing():
+		return o
+	if tasks.complete():
+		var need := Nights.needed_kcal(night(), campaign.seed)
+		o.text = "The work is done. Go home, shut the hatch and lie down on the bunk."
+		if _led.eaten_kcal < need * 0.6 and _clock < 27.5:
+			o.text = "The work is done. Look for more food, or go home and sleep."
+	o.where = guide.where(t)
+	if o.where != "":
+		o.pos = guide.target(t).pos
+	o.how = guide.how()
 	return o
+
+
+## The night's tasks as they stand, for the notebook and the report: [{id, label, text, state, done, skipped, now}], and the same
+## for what was worth doing on the way.
+func task_list() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in tasks.list.size():
+		var t: Dictionary = tasks.list[i]
+		out.append({id = t.id, label = t.get("label", ""), text = t.text, state = Writing.progress(t), done = t.done, skipped = t.id in tasks.skipped, now = i == tasks.at})
+	return out
+
+
+func extra_list() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for t in tasks.extras:
+		out.append({id = t.id, label = t.label, text = t.text, state = Writing.progress(t), done = t.done})
+	return out
+
+
+## The second task, the one nobody writes down, and the hours that are left: {eaten, needed, hours}.
+func supper() -> Dictionary:
+	return {eaten = _led.get("eaten_kcal", 0.0), needed = Nights.needed_kcal(night(), campaign.seed), hours = maxf(Nights.DAWN - _clock, 0.0)}
 
 
 func stash() -> Dictionary:
@@ -406,6 +452,15 @@ func sync_dugout() -> void:
 func _pay(cost: Dictionary) -> void:
 	for kind: StringName in cost:
 		campaign.stash[kind] -= int(cost[kind])
+
+
+## The first thing at the bench he can pay for and has not got, or "".
+func affordable() -> String:
+	for u: Dictionary in Game.ask(Game.arms, &"upgrades", [], []):
+		var needs: StringName = StringName(u.get("needs", &""))
+		if not u.get("installed", false) and can_pay(u.cost) and (needs == &"" or Game.ask(Game.arms, &"has_upgrade", [needs], false)):
+			return str(u.name).to_lower()
+	return ""
 
 
 func craft_bolts(head: StringName) -> bool:
@@ -511,6 +566,8 @@ func _tenth(delta: float) -> void:
 		_led.lowest_core = minf(_led.lowest_core, float(body.get("core")))
 	_set_in(inside(Game.ask(Game.player, &"chest_position", [], p)))
 	_home_facts(delta)
+	_notice(delta, p)
+	guide.tick(delta)
 
 	var t := tasks.current()
 	match t.get("type", &""):
@@ -524,10 +581,33 @@ func _tenth(delta: float) -> void:
 	if _clock >= Nights.DAWN:
 		var hidden := _is_in() and sealed() > 0.6
 		end_night({survived = hidden, reason = &"slept" if hidden else &"dawn"})
-	elif _clock >= Nights.DAWN_WARNING - 0.5 and not _prompted.has(&"dawn_line"):
-		_prompted[&"dawn_line"] = true
-		if not _is_in():
-			say(&"dawn")
+	elif not _is_in():
+		for at: float in [28.0, 29.0, 29.6]:                 # four, five, half past five
+			var id := StringName("dawn_%d" % int(at * 10.0))
+			if _clock >= at and _clock < at + 0.4 and not _prompted.has(id):
+				_prompted[id] = true
+				if _prompts > 0:
+					guide.say(&"dawn", {where = guide._home_way()}, false)
+				else:
+					say(&"dawn")
+
+
+## A place he comes to for the first time this winter is worth a remark, and a line in the notebook.
+func _notice(delta: float, p: Vector3) -> void:
+	_place_t += delta
+	if _place_t < 1.0:
+		return
+	_place_t = 0.0
+	if _is_in() or director.act not in [Director.Act.NONE, Director.Act.HARVEST]:
+		return
+	for id: StringName in Writing.SITES:
+		var key := StringName("been_" + str(id))
+		if campaign.flags.has(key) or _flat(p, _site(id).origin) > (30.0 if id in [&"lake", &"uplink"] else 14.0):
+			continue
+		campaign.flags[key] = true
+		_led.places.append(id)
+		remark(id, 6.0)
+		return
 
 
 func _home_facts(delta: float) -> void:
@@ -535,6 +615,10 @@ func _home_facts(delta: float) -> void:
 		_inside_for = 0.0
 		return
 	_inside_for += delta
+	# What is in his coat goes to the shelf however he came in, not only in the moment of entering.
+	for item: Variant in Game.ask(Game.player, &"carried", [], []):
+		if is_instance_valid(item) and item.get("stowed") and Defs.item(item.kind).get("use", "") == "salvage" and store(item):
+			hint(&"shelf")
 	if sealed() > 0.9:
 		if tasks.current().get("type", &"") == &"home":
 			_led.home_at = _clock
@@ -564,7 +648,7 @@ func _set_in(on: bool) -> void:
 			Events.entered_dugout.emit()
 			_led.home_at = _clock
 			if unload(false) > 0:
-				hint(&"shelf", 7.0)
+				hint(&"shelf")
 		else:
 			Events.left_dugout.emit()
 
@@ -629,8 +713,13 @@ func _task_finished(t: Dictionary) -> void:
 	var o := t.duplicate()
 	o.night = night()
 	Events.objective_changed.emit(o)
-	if tasks.at + 1 >= tasks.list.size() and _is_in():
-		hint(&"bunk", 8.0)
+
+
+func _extra_finished(t: Dictionary) -> void:
+	var o := t.duplicate()
+	o.night = night()
+	o.extra = true
+	Events.objective_changed.emit(o)
 
 
 # ------------------------------------------------------------------ the bunk
@@ -648,7 +737,7 @@ func _on_bunk(_hand: int) -> void:
 	var now := Time.get_ticks_msec() * 0.001
 	if now > _ask_until and not tasks.complete():
 		_ask_until = now + 8.0
-		say(&"early" if tasks.current().type == &"survive" else &"undone")
+		say(&"early" if tasks.current().type == &"survive" else &"undone", 7.0, {what = str(tasks.current().get("label", "")).to_lower()})
 		return
 	dugout.set_shutter(false)
 	end_night({survived = true, reason = &"slept"})
@@ -706,7 +795,7 @@ func _has_warmer() -> bool:
 func _reset_ledger() -> void:
 	_led = {
 		eaten_kcal = 0.0, ate = {}, digs = 0, shots = 0, distance = 0.0, hunters = 0, drones = 0, captures = 0, tracked = 0,
-		seen = 0.0, frost = [], salvage = {}, lowest_core = 37.0, alert0 = campaign.alert,
+		seen = 0.0, frost = [], places = [], salvage = {}, lowest_core = 37.0, alert0 = campaign.alert,
 	}
 	_prompted.clear()
 	_pos_last = Vector3.INF
@@ -725,6 +814,8 @@ func _result(given: Dictionary) -> Dictionary:
 	r.clock = _clock
 	r.machines = r.hunters + r.drones
 	r.task_done = tasks.achieved()
+	r.tasks = task_list()
+	r.extras = extra_list()
 	r.needed_kcal = Nights.needed_kcal(night(), campaign.seed)
 	return r
 
@@ -735,6 +826,9 @@ func _settle(r: Dictionary) -> void:
 	r.salvage = _led.salvage.duplicate()
 	if tasks.complete():
 		r.task_done = tasks.achieved()
+	r.tasks = task_list()
+	r.extras = extra_list()
+	r.affordable = affordable()
 	campaign.player = Game.ask(Game.player, &"save_state", [], {})
 	var hours := maxf(Nights.DAWN - _clock, 0.0)         # what is left of the night is slept, and costs too
 	var day := settle_food(campaign, hours)
@@ -788,7 +882,7 @@ static func settle_food(c: Dictionary, hours_slept: float) -> Dictionary:
 func _fresh() -> Dictionary:
 	return {
 		night = 1, days_extra = 0, seed = randi() & 0x7fffffff, stash = START_STASH.duplicate(), alert = 0.0, player = {body = START_BODY.duplicate(true)}, arms = {},
-		journal = [], known = {}, flags = {},
+		journal = [], known = {}, flags = {}, taught = {},
 		totals = {nights = 0, lost = 0, kcal = 0.0, hunters = 0, drones = 0, metres = 0.0, digs = 0, captures = 0, lives = 0},
 	}
 
@@ -866,19 +960,30 @@ func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
-## A written prompt, once per night, when aid/prompts allows it.
-func hint(id: StringName, seconds := 8.0, vars := {}, again := false) -> void:
-	if _prompts == 0 or (_prompts == 1 and night() > 2) or (_prompted.has(id) and not again):
+## A written prompt, once per night. seconds 0: as long as it takes to read. What must not be missed is worked out by guide.gd
+## instead; this is for things that happen once.
+func hint(id: StringName, seconds := 0.0, vars := {}, again := false) -> void:
+	if _prompts == 0 or (_prompted.has(id) and not again) or not guide.is_new(id):
 		return
-	_prompted[id] = true
-	Events.prompt.emit(Writing.prompt(id, vars), seconds)
+	if seconds > 0.0:
+		_prompted[id] = true
+		Events.prompt.emit(Writing.prompt(id, guide.words(vars)), seconds)
+	else:
+		guide.say(id, vars)
 
 
 ## One of Pekka's thoughts. The ones that answer something he just did are always shown.
-func say(id: StringName, seconds := 4.0) -> void:
+func say(id: StringName, seconds := 4.5, vars := {}) -> void:
 	if _prompts == 0 and id not in [&"not_shut", &"not_now", &"undone", &"early", &"cannot_pay", &"no_wood"]:
 		return
-	Events.caption.emit(Writing.line(id), &"pekka", seconds)
+	Events.caption.emit(Writing.line(id, vars), &"pekka", seconds)
+
+
+## A thought about where he is, not about what he did.
+func remark(id: StringName, seconds := 5.0) -> void:
+	if _prompts > 0 and not _prompted.has(StringName("r_" + str(id))):
+		_prompted[StringName("r_" + str(id))] = true
+		Events.caption.emit(Writing.SITES[id][0] if Writing.SITES.has(id) else Writing.line(id), &"pekka", seconds)
 
 
 ## For tests and screenshots: "food", "ridge", "roof", "shot", "wreck", "bunk" on night one.

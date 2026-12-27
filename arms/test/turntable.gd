@@ -1,6 +1,7 @@
 extends Node3D
 ## Looks at one object from all sides. godot --scene res://arms/test/turntable.tscn -- --look=crossbow --light=moon|neutral
 ## --views="yaw,pitch,distance,x,y,z;..." (x y z: point looked at) --out=/abs/prefix  [--draw=0..1] [--fit=id,id|all] [--broken] [--bolt=mug]
+## --sheet="kind[_bites]:distance[:x,y,z];..." --out=/abs.png  many things from three sides each in one picture [--held: in a hand]
 const DEFAULT := "35,20,1.1,0,0.05,-0.2;-35,15,1.1,0,0.05,-0.2;180,25,1.0,0,0.05,-0.2;90,5,0.9,0,0.04,-0.15"
 
 func _ready() -> void:
@@ -19,6 +20,7 @@ func _ready() -> void:
 	for id in Game.arg("fit").split(",", false):
 		for u: Dictionary in arms.upgrades():
 			if id == "all" or id == u.id: arms.install(u.id)
+	if Game.has_arg("sheet"): await _sheet(arms); get_tree().quit(); return
 	var kind := StringName(Game.arg("look", "crossbow")); var things: Array[Node3D] = []
 	for name in String(kind).split(","):
 		var it: Node3D
@@ -49,3 +51,31 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png(Game.arg("out", "/tmp/turn") + "_%d.png" % n); n += 1
 	print("draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " prims ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	get_tree().quit()
+
+
+func _sheet(arms: Node3D) -> void:
+	const W := 480; const H := 360
+	get_viewport().msaa_3d = Viewport.MSAA_4X
+	var list := Game.arg("sheet").split(";", false); var out := Image.create_empty(W * 3 * (2 if list.size() > 5 else 1), H * ceili(list.size() / (2.0 if list.size() > 5 else 1.0)), false, Image.FORMAT_RGB8)
+	var cam := Camera3D.new(); cam.fov = 40; cam.near = 0.01; add_child(cam); cam.make_current(); var hand: Node3D
+	if Game.has_arg("held"):
+		hand = (load("res://player/hand_model.gd") as GDScript).new(); add_child(hand); hand.build(1 if Game.arg("held") != "l" else 0); hand.dress(not Game.has_arg("bare"))
+	for i in 6: await get_tree().process_frame
+	for k in list.size():
+		var f := list[k].split(":"); var stage := int(f[0].get_slice("_", 1)) if "_" in f[0] else 0; var kind := StringName(f[0].get_slice("_", 0))
+		var it: Item = arms.spawn_item(kind, Transform3D.IDENTITY, {frozen = true}); var at := Vector3.ZERO
+		for b in stage: it.bite()
+		if f.size() > 2: var c := f[2].split_floats(","); at = Vector3(c[0], c[1], c[2])
+		if hand:
+			var side := 1 if Game.arg("held") != "l" else 0
+			hand.pose(it.pose); hand.animate(9.0); it.global_transform = it.grip_for(side); at += it.global_position * 0.6
+		var n := 0
+		for v: Vector2 in ([Vector2(35, 35), Vector2(-150, 20), Vector2(0, 80)] if not hand else [Vector2(35, 35), Vector2(-120, -25), Vector2(180, 20)]):
+			var b := Basis.from_euler(Vector3(-deg_to_rad(v.y), deg_to_rad(v.x), 0)); cam.global_transform = Transform3D(b, at + b.z * float(f[1]))
+			for i in (30 if n == 0 else 3): await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var img := get_viewport().get_texture().get_image(); img.convert(Image.FORMAT_RGB8); img.resize(W, H, Image.INTERPOLATE_LANCZOS)
+			var col := k % 2 if list.size() > 5 else 0; out.blit_rect(img, Rect2i(0, 0, W, H), Vector2i((col * 3 + n) * W, H * (k / 2 if list.size() > 5 else k))); n += 1
+		if it.kind == &"skillet": it.stow(&"hip")
+		else: arms.remove_item(it)
+	out.save_png(Game.arg("out"))

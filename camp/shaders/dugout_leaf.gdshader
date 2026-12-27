@@ -21,7 +21,7 @@ void fragment() {
 	vec3 c = t.rgb * COLOR.rgb;
 	c = mix(c, vec3(0.55, 0.6, 0.66), rime * smoothstep(0.02, 0.10, t.g) * 0.8);
 	vec3 inside = lamp_color * baked.x * lamp + sky_color * (baked.y * openings.x + baked.z * openings.y);
-	inside += (sky_color * 0.050 + lamp_color * 0.010 * lamp) * COLOR.a;
+	inside += (sky_color * 0.050 + lamp_color * 0.055 * lamp) * COLOR.a;
 	ALBEDO = c;
 	EMISSION = c * inside;
 }

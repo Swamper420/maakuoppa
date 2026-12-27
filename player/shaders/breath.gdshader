@@ -2,6 +2,7 @@ shader_type spatial;
 // Vapour. Faces the camera's position, never rolls with the head.
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform float thick = 0.6;      // the colder the air, the more there is to see
 varying float seed;
 void vertex() {
 	vec3 c = MODEL_MATRIX[3].xyz;
@@ -17,6 +18,6 @@ void vertex() {
 void fragment() {
 	vec2 d = UV - 0.5; float r = 1.0 - smoothstep(0.05, 0.5, length(d));
 	float n = texture(noise_tex, UV * 0.35 + seed).r;
-	float a = COLOR.a * r * r * smoothstep(0.15, 0.85, n * 0.9 + r * 0.35) * 0.16;
+	float a = COLOR.a * r * r * smoothstep(0.15, 0.85, n * 0.9 + r * 0.35) * 0.16 * thick;
 	ALBEDO = vec3(0.20, 0.25, 0.33); ALPHA = a;
 }

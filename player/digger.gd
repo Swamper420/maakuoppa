@@ -2,6 +2,7 @@ extends RefCounted
 ## Snow by hand: clawing it out, finding what lies on the soil, and pulling it over himself.
 
 const STROKE_BURY := 1.0 / 8.0
+const LARDER := 0.50             # nobody has to dig deeper than this for food: the shrubs stand up into the snow
 const NEED := 0.45               # metres of snow it takes to disappear
 
 var player: CharacterBody3D
@@ -95,13 +96,26 @@ func _end(hand: int, p: Vector3, vel: Vector3) -> void:
 func uncover(at: Vector3) -> void:
 	for f: Dictionary in Game.ask(Game.world, &"forage_near", [at, 0.42], []):
 		var pos: Vector3 = f.pos
-		var need: float = land.depth(pos.x, pos.z)
-		if land.hole(pos) < need - maxf(0.07, need * 0.12): continue
+		# The shrubs stand a hand's breadth above the soil and spread as wide: the hole need not be dug to the bottom,
+		# nor exactly there. What he uncovers lies where he dug.
+		var way := Vector3(at.x - pos.x, 0, at.z - pos.z); var open := false
+		for k in 3:
+			var p := pos + way.limit_length(0.13 * k)
+			var need: float = land.depth(p.x, p.z); need = minf(need - maxf(0.14, need * 0.28), LARDER)
+			if land.hole(p) >= need:
+				pos = Vector3(p.x, pos.y, p.z); open = true
+				break
+		if not open: continue
 		if not Game.ask(Game.world, &"take_forage", [f.id], false): continue
+		# the last of it crumbles away by itself: a bowl wide enough to see into and to reach into, not a shaft
+		land.stamp(pos, 0.44, land.hole(pos))
+		player.throw_snow(Vector3(pos.x, land.surface_y(pos.x, pos.z) + 0.08, pos.z), player.flat_dir() * -1.0, 0.05)
 		var kind: StringName = f.kind; var n := clampi(roundi(float(f.get("amount", 1))), 1, 4)
 		for q in n:
-			var a := q * 2.4 + float(f.id); var o := Vector3(cos(a), 0, sin(a)) * (0.0 if n == 1 else 0.06)
-			Game.ask(Game.arms, &"spawn_item", [kind, Transform3D(Basis(Vector3.UP, a), pos + o + Vector3(0, 0.03, 0)), {forage = true}])
+			var a := q * 2.4 + float(f.id); var o := Vector3(cos(a), 0, sin(a)) * (0.0 if n == 1 else 0.075)
+			# on top of what snow is left there, never under it
+			var y: float = maxf(pos.y, land.top(pos.x + o.x, pos.z + o.z) - land.hole(pos + o)) + 0.03
+			Game.ask(Game.arms, &"spawn_item", [kind, Transform3D(Basis(Vector3.UP, a), Vector3(pos.x + o.x, y, pos.z + o.z)), {forage = true}])
 		Events.forage_found.emit(kind, pos)
 
 

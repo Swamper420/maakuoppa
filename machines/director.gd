@@ -6,6 +6,7 @@ const QUIET := 150.0                 # seconds without news for the alert to sin
 const NOT_REPORTING := 45.0          # a unit misses its check-in
 const BETWEEN := 75.0                # at least this long between two dispatches
 const HELP := [0, 1, 2, 3]           # walkers here because of the alert
+const NOTICE := [80.0, 170.0]
 const EYES := [0, 1, 1, 2]           # and drones
 
 var m: Node3D
@@ -20,6 +21,8 @@ var _wrecks: Array = []              # units that lie somewhere, not yet found
 var _own: Array = []                 # units it sent
 var _look := 0.0
 var _calm := 0.0
+var _assisted := -100.0
+var _notice := 70.0                  # until a unit on patrol says something to nobody in particular
 
 
 func reset() -> void:
@@ -30,6 +33,8 @@ func reset() -> void:
 	_missing.clear()
 	_wrecks.clear()
 	_own.clear()
+	_notice = randf_range(NOTICE[0], NOTICE[1])
+	_assisted = _t - 100.0
 
 
 func changed(up: bool, why: StringName) -> void:
@@ -67,8 +72,8 @@ func contact(u: Node3D, at: Vector3) -> void:
 		if d != u and d.active and d.can_talk() and not d.script_mode and not d.asleep and d.state == &"patrol" and d.pos.distance_to(at) < 140.0 and d.order.is_empty():
 			d.order_to(&"search", {pos = at})
 			break
-	if called > 0:
-		m.say(u, &"ASSISTANCE")
+	if called > 0 and _t - _assisted > 40.0 and m.say(u, &"ASSISTANCE") > 0.0:
+		_assisted = _t
 
 
 func lost(u: Node3D) -> void:
@@ -109,8 +114,24 @@ func step(dt: float) -> void:
 		if u: m.say(u, &"NOT_REPORTING")
 		_send_to(x[1])
 	_find_wrecks()
+	_notices(d, busy)
 	if on and Game.playing():
 		_reinforce()
+
+
+## The voice in the empty forest. Seldom, only into long quiet, and only from a unit that has nothing better to say.
+func _notices(d: float, busy: bool) -> void:
+	_notice -= d
+	if _notice > 0.0 or busy or _calm < 20.0:
+		return
+	var u := _nearest()
+	if u == null or u.state != &"patrol" or u._distance > (90.0 if u.kind == &"drone" else 50.0):
+		return
+	var line := &"PATROL"
+	if u.kind == &"drone":
+		line = [&"NOTICE", &"NOTICE_REGISTER", &"NOTICE_COLD"].pick_random()
+	if m.say(u, line) > 0.0:
+		_notice = randf_range(NOTICE[0], NOTICE[1])
 
 
 ## Whoever comes past a wreck reports it.

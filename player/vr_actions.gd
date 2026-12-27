@@ -76,12 +76,13 @@ func update(dt: float, t: float, basis: Basis) -> void:
 			if it and not was_in_stow and _in_stow_zone(h.palm) and player.carry.room_for(it):
 				player.haptic(i, 0.12, 0.03)
 			if c.press and toggle or c.release and not toggle: _release(i, t, basis)
-			elif _mouth(h.palm.origin):
+			elif hs.at_mouth(i, _lips()):
 				if it and it.kind == &"twig":
 					if hs.twig_in(i):
 						player.haptic(i, 0.15, 0.03)
 						Game.ask(Game.audio, &"play", [&"handle/wood", h.palm.origin, -12.0])
 				else: hs.chew(i, dt)
+			else: h.fed = false
 			continue
 		var z := _zone(h.palm.origin)
 		if z != _zones[i]:
@@ -108,8 +109,10 @@ func update(dt: float, t: float, basis: Basis) -> void:
 
 
 func _mouth(at: Vector3) -> bool:
-	var mouth: Vector3 = player.head() * Vector3(0, -0.12, -0.10)
-	return at.distance_to(mouth) < 0.135
+	return at.distance_to(_lips()) < 0.135
+
+
+func _lips() -> Vector3: return player.head() * Vector3(0, -0.12, -0.10)
 
 
 func _zone(at: Vector3) -> StringName:
@@ -232,6 +235,7 @@ func _release(i: int, t: float, basis: Basis) -> void:
 			return
 	var est = input[i].est
 	var v: Vector3 = basis * est.estimate(Vector3.ZERO, 5, t)
+	if v.length() < 1.85 and hs.at_mouth(i, _lips()) and hs.pop_in(i): return
 	if v.length() < 1.85 and _in_stow_zone(hs.h[i].palm) and hs.stow(i): return
 	hs.let_go(i, v.limit_length(14.0) + player.velocity, basis * est.angular)
 

@@ -25,8 +25,17 @@ func night_info(i: int) -> Dictionary:
 			{id = &"back", text = "Go home by another way.", site = &"dugout"}]}
 
 
+func task_list() -> Array:
+	return [{id = &"yard", label = "Charging yard", text = "Walk to the charging yard, north-east. Do not hurry the last hundred metres.", state = "", done = true, skipped = false},
+		{id = &"power", label = "Power cabinet", text = "Break the power cabinet at the edge of the yard.", state = "", done = false, skipped = false},
+		{id = &"back", label = "Get home", text = "Go home by another way than you came. Shut the hatch.", state = "", done = false, skipped = false}]
+func extra_list() -> Array: return [{id = &"ration", label = "Ration", text = "The yard has a box of rations. One is worth eight handfuls of berries.", state = "", done = false}]
+func supper() -> Dictionary: return {eaten = 165.0, needed = 984.0, hours = 3.37}
+
+
 func objective() -> Dictionary:
-	return {id = &"power", text = "Cut the feed at the cabinet. Skillet or bolt.", done = false, progress = 0.0, goal = 1.0, site = &"depot"}
+	return {type = &"break", label = "Power cabinet", state = "", where = "The cabinet, 40 m south-east", how = "Point at the cabinet and pull the trigger three times, or strike it with the skillet. It is heard at forty-five metres. Know your way out first.", pos = Vector3(30, 0, 20), night = n,
+		id = &"power", text = "Break the power cabinet at the edge of the yard.", done = false, progress = 0.0, goal = 1.0, site = &"depot"}
 
 
 func stash() -> Dictionary: return {&"wire": 4, &"battery": 1, &"puolukka": 6, &"sammal": 2}
@@ -61,8 +70,10 @@ func knowledge() -> Array:
 
 static func result(kind := "lived") -> Dictionary:
 	var r := {survived = kind == "lived", reason = &"" if kind == "lived" else StringName(kind), night = 4, name = "Latauspiha", gloss = "the charging yard", clock = 28.4, eaten_kcal = 410.0, needed_kcal = 984.0,
-		hunters = 1, drones = 1, machines = 2, shots = 3, lowest_core = 33.8, frost = [{part = &"toes_r", stage = 1}, {part = &"fingers_l", stage = 2}], salvage = {&"wire": 3, &"battery": 1}, task_done = true, distance = 1820.0,
+		hunters = 1, drones = 1, machines = 2, shots = 3, lowest_core = 33.8, frost = [{part = &"toes_r", stage = 1}, {part = &"fingers_l", stage = 2}], salvage = {&"wire": 3, &"battery": 1}, task_done = true, tasks = [{label = "Charging yard", done = true}, {label = "Power cabinet", done = true}, {label = "Get home", done = kind == "lived"}],
+		extras = [{label = "Ration", done = false}], affordable = "sling", next = {name = "Kireä pakkanen", gloss = "hard frost", brief = "Thirty-four below. No errand tonight, only the hours until four. The dugout is the warmest place there is. Go out for food, briefly, or not at all."}, distance = 1820.0,
 		text = "-20 degrees, clear. Broke the cabinet at the charging yard. The lamps on the cradles went out one after another. One had me by the coat. Struck the optics and it let go. Lingonberries, 410 kcal. Too little. White patches on the toes on the right. Warmed them under the arm. On the shelf: wire 3, cells 1."}
 	if kind != "lived":
+		r.lesson = (load("res://camp/writing.gd") as GDScript).lesson(StringName(kind), {weapon = "A"})
 		r.text = {"captured": "Registered at 04:12. Transferred to Oulu.", "cold": "He sat down in the snow for a moment.", "blow": "The unit struck once.", "dawn": "At six there was light, and nothing to stand behind."}.get(kind, "")
 	return r

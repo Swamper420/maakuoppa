@@ -2,16 +2,13 @@ extends RefCounted
 ## Baked meshes (assets/models, made by tools/) and the one material everything in this module shares.
 
 const DIR := "res://arms/assets/models/"
-const CRUDE := {&"crossbow": Vector3(0.05, 0.06, 0.75), &"skillet": Vector3(0.26, 0.045, 0.40), &"bolt_mug": Vector3(0.013, 0.013, 0.52),
-	&"battery": Vector3(0.14, 0.06, 0.10), &"hydraulic": Vector3(0.05, 0.05, 0.28), &"carbon": Vector3(0.16, 0.012, 0.22),
-	&"wood": Vector3(0.04, 0.04, 0.5), &"antenna": Vector3(0.03, 0.03, 0.4), &"ration": Vector3(0.11, 0.03, 0.06),
-	&"twig": Vector3(0.012, 0.012, 0.2), &"wool": Vector3(0.12, 0.05, 0.24)}
 
 static var _mesh := {}
 static var _mat: ShaderMaterial
 
 
 static func mesh(kind: StringName) -> Mesh:
+	if kind == &"bolt": kind = &"bolt_mug"          # until it is told its head
 	if _mesh.has(kind):
 		return _mesh[kind]
 	var path := DIR + String(kind) + ".res"
@@ -19,8 +16,9 @@ static func mesh(kind: StringName) -> Mesh:
 	if ResourceLoader.exists(path):
 		m = load(path)
 	else:
+		push_error("Arms: no model for %s. Bake it: arms/tools/model_*.py, then pack.gd" % kind)
 		var b := BoxMesh.new()
-		b.size = CRUDE.get(kind, Vector3(0.05, 0.04, 0.05))
+		b.size = Vector3(0.05, 0.04, 0.05)
 		m = b
 	_mesh[kind] = m
 	return m

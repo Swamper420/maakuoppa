@@ -3,13 +3,13 @@ extends "res://arms/thing.gd"
 
 ## box: collision; half/sink: how it lies; hold: position in the palm, turn: degrees there; bites: how many mouthfuls.
 const KINDS := {
-	&"puolukka": {box = Vector3(0.07, 0.045, 0.06), half = 0.02, sink = 0.012, pose = &"pinch", hold = Vector3(0, -0.035, -0.045), bites = 2, reach = 0.03},
-	&"sammal": {box = Vector3(0.09, 0.05, 0.08), half = 0.022, sink = 0.012, pose = &"cradle", hold = Vector3(0, -0.04, -0.035), bites = 2, reach = 0.03},
-	&"mushroom": {box = Vector3(0.05, 0.05, 0.06), half = 0.02, sink = 0.012, pose = &"pinch", hold = Vector3(0, -0.035, -0.055), bites = 2, reach = 0.03},
-	&"ration": {box = Vector3(0.11, 0.028, 0.062), half = 0.014, sink = 0.016, pose = &"fist", hold = Vector3(0, -0.028, -0.03), turn = Vector3(0, 90, 0), bites = 5},
-	&"twig": {box = Vector3(0.014, 0.014, 0.2), half = 0.007, sink = 0.006, pose = &"pinch", hold = Vector3(0, -0.036, -0.075), turn = Vector3(0, 60, 0), reach = 0.03},
-	&"lighter": {box = Vector3(0.05, 0.03, 0.085), half = 0.013, sink = 0.01, pose = &"fist", hold = Vector3(0, -0.028, -0.03)},
-	&"wire": {box = Vector3(0.075, 0.075, 0.055), half = 0.036, sink = 0.022, pose = &"fist", hold = Vector3(0, -0.055, -0.03), turn = Vector3(0, 90, 0), flat = Vector3.BACK, half_lying = 0.027},
+	&"puolukka": {box = Vector3(0.054, 0.034, 0.07), half = 0.018, sink = 0.004, pose = &"offer", hold = Vector3(-0.028, -0.046, -0.136), bites = 2, reach = 0.05},
+	&"sammal": {box = Vector3(0.096, 0.042, 0.088), half = 0.022, sink = 0.012, pose = &"offer", hold = Vector3(-0.020, -0.058, -0.128), bites = 2, reach = 0.05},
+	&"mushroom": {box = Vector3(0.05, 0.05, 0.06), half = 0.022, sink = 0.008, pose = &"offer", hold = Vector3(-0.026, -0.048, -0.134), bites = 2, reach = 0.05},
+	&"ration": {box = Vector3(0.062, 0.027, 0.11), half = 0.013, sink = 0.016, pose = &"offer", hold = Vector3(-0.014, -0.055, -0.132), turn = Vector3(0, 0, 0), bites = 5},
+	&"twig": {box = Vector3(0.014, 0.014, 0.2), half = 0.007, sink = 0.006, pose = &"offer", hold = Vector3(0, -0.052, -0.092), turn = Vector3(0, 60, 0), reach = 0.03},
+	&"lighter": {box = Vector3(0.05, 0.03, 0.085), half = 0.013, sink = 0.01, pose = &"offer", hold = Vector3(0, -0.052, -0.105)},
+	&"wire": {box = Vector3(0.075, 0.075, 0.055), half = 0.036, sink = 0.014, pose = &"fist", hold = Vector3(0, -0.055, -0.03), turn = Vector3(0, 90, 0)},
 	&"battery": {box = Vector3(0.14, 0.062, 0.095), half = 0.031, sink = 0.035, pose = &"cradle", hold = Vector3(0, -0.055, -0.03), turn = Vector3(0, 90, 0)},
 	&"hydraulic": {box = Vector3(0.06, 0.06, 0.29), half = 0.026, sink = 0.032, pose = &"fist", hold = Vector3(0, -0.044, -0.03), turn = Vector3(0, 90, 0)},
 	&"optic": {box = Vector3(0.056, 0.056, 0.075), half = 0.027, sink = 0.02, pose = &"cradle", hold = Vector3(0, -0.045, -0.035)},

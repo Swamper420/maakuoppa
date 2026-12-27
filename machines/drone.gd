@@ -470,8 +470,8 @@ func _go_state(s: StringName) -> void:
 
 func _say(line: StringName, gap := 15.0) -> void:
 	if now - float(_said.get(line, -100.0)) > gap:
-		_said[line] = now
-		m.say(self, line)
+		if m.say(self, line) > 0.0:
+			_said[line] = now
 
 
 func _over(p: Vector3, up := -1.0) -> Vector3:
@@ -540,13 +540,13 @@ func _scan(dt: float) -> void:
 	_stage_t += dt
 	if before == 0.0:
 		_goal = pos
-		if randf() < 0.4: _say(&"SCAN_BEGIN", 60.0)
+		if not script_mode and randf() < 0.4: _say(&"SCAN_BEGIN", 60.0)      # in a script Camp has the words
 	var r := 1.5 + _stage_t * 1.25
 	var a := _stage_t * 1.15 + _seed
 	var g := pos + Vector3(cos(a), 0, sin(a)) * r
 	_aim = Vector3(g.x, m.height(g), g.z)
 	if _stage_t > 10.0:
-		_say(&"SCAN_COMPLETE", 20.0)
+		if not script_mode: _say(&"SCAN_COMPLETE", 20.0)
 		_goal = Vector3.INF
 		_go_state(&"patrol")
 		order_done.emit(&"scan")

@@ -1,6 +1,7 @@
 extends "res://ui/page.gd"
 ## The name of the game over the lake.
 
+const Row := preload("res://ui/widgets/row.gd")
 const Facts := preload("res://ui/facts.gd")
 
 var _first: Control
@@ -67,7 +68,7 @@ func build() -> void:
 		var n := Facts.night()
 		add.call("Continue", func() -> void: Game.ask(Facts.camp(), &"continue_campaign"), Facts.night_line(n))
 	add.call("New winter", _new_winter)
-	add.call("VR setup", func() -> void: menu.go("settings", {section = "VR"}))
+	add.call("VR setup", func() -> void: menu.go("settings", {section = "VR"}), "Enter your height here" if Row.unentered("vr/player_height") and not saved else "")
 	add.call("Settings", func() -> void: menu.go("settings"))
 	add.call("Field manual", func() -> void: menu.go("manual"))
 	add.call("Credits", func() -> void: menu.go("credits"))

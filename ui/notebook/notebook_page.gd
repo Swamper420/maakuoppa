@@ -232,29 +232,42 @@ func _task_page() -> float:
 		y = _write("(%s)   %s, %s" % [i.gloss, Look.temp(Facts.temperature(n)), Facts.sky(n)], y - 8.0, 21.0) + 18.0
 	y = _write(str(i.get("brief", "")), y, 25.0) + 26.0
 	var o := Facts.objective()
-	var all: Array = i.get("tasks", []) if i.get("tasks", []) is Array else []
+	# As the night stands, when Camp knows it; else as it was planned.
+	var all: Array = Facts.tasks()
+	var live := all.size() > 0
+	if not live:
+		all = i.get("tasks", []) if i.get("tasks", []) is Array else []
 	var past := true
 	for t: Variant in all:
 		if not t is Dictionary:
 			continue
 		var now: bool = str(t.get("id", "")) == str(o.get("id", ""))
 		if now: past = false
-		var done: bool = past and o.has("id") or (now and o.get("done", false))
-		var x := _box(y, done)
-		var h := _write(str(t.get("text", "")), y, 25.0, M + x, W - 2.0 * M - x)
-		y = h + 6.0
-		if now and not done and float(o.get("goal", 0.0)) > 1.0:
-			var goal := roundi(float(o.goal))
-			if goal <= 12:
-				y = _marks(roundi(float(o.get("progress", 0.0))), y, M + x) + 4.0 if float(o.get("progress", 0.0)) >= 1.0 else y
-			y = _write("%d of %d" % [roundi(float(o.get("progress", 0.0))), goal], y, 21.0, M + x) + 4.0
+		var done: bool = t.get("done", false) if live else past and o.has("id") or (now and o.get("done", false))
+		var x := _box(y, done and not t.get("skipped", false))
+		y = _write(str(t.get("text", "")), y, 25.0, M + x, W - 2.0 * M - x) + 6.0
+		if t.get("skipped", false):
+			y = _write("No longer possible.", y, 21.0, M + x) + 4.0
+		elif now and not done:
+			for more: String in [str(o.get("state", "")), str(o.get("where", ""))]:
+				if more != "":
+					y = _write(more.left(1).to_upper() + more.substr(1), y - 2.0, 21.0, M + x) + 4.0
 		y += 6.0
 	if all.is_empty() and o.has("text"):
 		y = _write(str(o.text), y + 0.0, 25.0, M + _box(y, o.get("done", false))) + 10.0
+	var extras := Facts.extras()
+	if extras.size():
+		y = _write("If there is time:", y + 8.0, 22.0) + 4.0
+		for t: Dictionary in extras:
+			var x := _box(y, t.done)
+			y = _write(str(t.text), y, 23.0, M + x, W - 2.0 * M - x) + 8.0
 	y += 14.0
 	_stroke(Vector2(M, y), Vector2(M + 120, y + 1), 1.4)
 	y += 12.0
 	y = _write("And food. Always food.", y, 25.0)
+	var fed := Facts.supper()
+	if fed.size() and Game.playing():
+		y = _write("Eaten %d kcal. A night like this takes %d." % [roundi(fed.eaten), roundi(fed.needed)], y + 2.0, 22.0)
 	var s := Facts.stash()
 	var tin := []
 	for k: StringName in [&"puolukka", &"sammal", &"mushroom", &"ration"]:

@@ -58,6 +58,7 @@ map_image() -> Image                  # 512², north up, whole playable area: R 
 trees_near(pos, radius) -> PackedVector3Array
 walkable(pos) -> bool ;  on_lake(pos) -> bool ;  pit_rect()      # outer edge of the lowered land at the dugout, see below
 mast_cabinet_points() / depot_cradles() -> Array[Transform3D] ;  repair_sites()      # everything breakable whole again
+lay_trails() ;  blazes()                 # old footprints and animal tracks of a night ; axe cuts on the pines that mark the ways
 depot_cabinet() -> Node3D ;  uplink_anchor(i) -> Node3D ;  uplink_anchors_left() -> int ;  signal depot_cut ;  signal uplink_fell
 
 # ---------------------------------------------------------------- Atmosphere
@@ -94,6 +95,7 @@ pinned(by: Node3D) / unpinned()       # a unit holds him; Player shows it and le
 warm(watts: float, seconds: float)    # bed-warmer, dugout
 haptic(hand, strength, seconds)
 set_control(on: bool)                 # during fades and the end of a night
+calibrate_height() -> bool            # "I am standing straight": fits the eyes to vr/player_height. False, and nothing changed, if he plainly does not
 save_state() -> Dictionary ;  load_state(d)
 
 # ---------------------------------------------------------------- Arms
@@ -123,7 +125,13 @@ start_night(n: int) -> void           # awaitable; loads, places everything, set
 end_night(result: Dictionary) ;  next_night() ;  retry_night() ;  quit_to_menu()
 new_campaign() ;  has_save() -> bool ;  continue_campaign()
 night() -> int ;  clock() -> float    # hours, 20.0 .. 30.0 ;  night_info(n) -> {name, gloss, weather, ...}
-objective() -> Dictionary             # {id, text, done, progress, goal, site}
+objective() -> Dictionary             # {id, type, label, text, done, progress, goal, site, night, state: "1 of 3", where: "The dugout, 140 m south-west",
+                                      #  pos: Vector3 (INF: nowhere to go), how: the next step in words}
+task_list() / extra_list() -> Array[Dictionary]       # {id, label, text, state, done, skipped, now}; extras are optional
+supper() -> Dictionary                # {eaten, needed, hours}: food of this night and hours to 06:00
+                                      # Events.objective_changed carries objective(); done = true: the one just finished, extra = true: an optional find.
+                                      # Events.wrist_read: he has looked at the watch long enough to have read it.
+                                      # camp/guide.gd chooses the next step and its words; tested by camp/test/guide_test.gd
 stash() -> Dictionary                 # kind -> count ;  buy(upgrade_id) -> bool   # pays from the stash and installs
 tally() -> Dictionary                 # campaign totals ;  journal() -> Array[Dictionary]   # {night, text} written so far
 inside(pos: Vector3) -> bool          # is a point inside the dugout
@@ -133,11 +141,14 @@ hatch_node() / slit_node() -> Node3D
 # ---------------------------------------------------------------- UI
 open_menu(page := "main", args := {}) ;  close() ;  is_open() -> bool   # pages: main, pause, settings, manual, credits, report, notebook, loading, bench
 open_notebook(page := "") ;  notebook_page(name, size: Vector2i) -> Control   # Camp shows it on the real notebook
+control(role: StringName) -> String   # name of the button for "weapon", "food" or "stance" on the controllers in use, for written instructions
+card_up() -> bool                     # the card of the night is still being read
 night_report(result: Dictionary)      # after a night; calls Camp.next_night / retry_night / quit_to_menu
 
 # ---------------------------------------------------------------- Audio
 play(sound: StringName, pos: Vector3, volume_db := 0.0, pitch := 1.0) ;  play_ui(sound: StringName)
-speak(line: StringName, source: Node3D) -> float     # Directorate line; returns seconds. Emits Events.caption itself
+speak(line: StringName, source: Node3D) -> float     # Directorate line; seconds until it is over, any wait included, 0 if it will not be said. Emits Events.caption itself
+speaking(source: Node3D = null) -> float             # seconds left of what this machine (or any) is saying; lines differ in length by language
 line_text(line: StringName) -> String
 ```
 
@@ -175,11 +186,14 @@ Atmosphere draws none by itself. Whoever lands a foot, bolt, item or body calls 
 
 ### Dugout geometry
 Site `dugout` is level ground; origin above the middle of the room, −Z is where the slit looks. World lowers its land under
-`Defs.PIT_HALF` plus `Defs.PIT_RAMP` at +Z (with 0.3 m margin, floor 0.35 m below the room's floor) in mesh, collision and `ground_height`, keeps
+`Defs.PIT_HALF` plus `Defs.PIT_RAMP` at +Z (with 0.3 m margin, floor 0.20 m below the room's floor) in mesh, collision and `ground_height`, keeps
 trees 3 m away and 14 m clear and flat in front of the slit. In site coordinates the land is fully down (2.10 m) for |x| <= 2, z -2..4 and level again at |x| = 3, z = -3 and z = 5. Camp covers all of that
 opening with solid ground flush with the land, also the metre in front of the slit. Inside it `ground_height` is the pit floor, so use a ray on
 `Defs.L_WORLD` for anything that stands or falls there; `path()` crosses it at roof level. Camp builds everything in it: walls, floor, ramp (at most 42°), roof with snow on top flush with
-the land, and all collision. Machines find the roof with a downward ray on `Defs.L_WORLD`, as they do for all ground close to them.
+the land, and all collision. All numbers are in `camp/plan.gd`: floor at -1.90, 2.22 m under the poles at the back and 2.42 m at the slit, 2.17 m under the
+beam, firing step 0.37 m, ramp 38° to z = 4.1, mound 0.7 to 0.85 m high. The roof boxes match the drawn poles, because `player/vr_rig.gd` keeps the
+eyes 0.12 m from everything on `Defs.L_SOLID` (and `Defs.L_HEAD`, which stops only his head: the slit). After changing plan.gd run `camp/tools/bake.gd` and
+`camp/test/headroom_test.gd`. Machines find the roof with a downward ray on `Defs.L_WORLD`, as they do for all ground close to them.
 
 ## Budget
 90 Hz stereo on a Steam Frame (Snapdragon 8 Gen 3) at its preset. Whole frame: **≤ 150 draw calls, ≤ 400 k triangles, ≤ 3 ms GDScript, no

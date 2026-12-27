@@ -75,6 +75,13 @@ void fragment() {
 	}
 	vec3 color = needles.rgb * mix(vec3(.74, .86, .96), vec3(1.02, .96, .84), tree.y);
 	color = mix(color * mix(1., .85, leaf), vec3(.83, .84, .85), snow);
+	if (bake_mode == 0) {
+		// A branch right in front of the face must not shut out the view.
+		float near_ = length(VERTEX);
+		if (near_ < .95 && leaf > .5) {
+			alpha *= step(fract(52.9829 * fract(dot(floor(FRAGCOORD.xy), vec2(.06711, .00584)))), smoothstep(.40, .95, near_));
+		}
+	}
 	ALPHA = alpha;
 	ALPHA_SCISSOR_THRESHOLD = .42;
 	ALPHA_ANTIALIASING_EDGE = .25;

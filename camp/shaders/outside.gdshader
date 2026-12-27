@@ -5,12 +5,14 @@ render_mode cull_back;
 #include "res://atmosphere/lidar.gdshaderinc"
 varying flat float layer;
 varying float rime;
+varying float lamp;         // what of the lamp in the room reaches it: the underside of the hatch
 varying vec3 world;
 varying vec3 world_normal;
 
 void vertex() {
 	layer = UV2.x;
 	rime = CUSTOM0.w;
+	lamp = CUSTOM0.x;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
@@ -27,5 +29,5 @@ void fragment() {
 	SPECULAR = 0.3;
 	AO = COLOR.a;
 	AO_LIGHT_AFFECT = 0.8;
-	EMISSION = lidar_glow(world, n);
+	EMISSION = lidar_glow(world, n) + c * vec3(1.0, 0.72, 0.42) * lamp;
 }

@@ -7,6 +7,7 @@ const Veil := preload("res://player/veil.gd")
 var player: CharacterBody3D
 var veil: Node3D
 var plume: GPUParticles3D
+var bits: GPUParticles3D         # crumbs and frozen juice falling from his mouth
 var breathing := 0.0             # 0..1 of the cycle, in first
 var _phase := 0                  # 0 in, 1 out
 var _puff := 0.0
@@ -17,6 +18,7 @@ var _calm := 0.0
 var _ko := 0.0
 var _density := 0.8
 var _still := false
+var _grain := {}                 # kind -> the colours of its crumbs
 var _tr := Vector3.ZERO
 
 
@@ -24,6 +26,12 @@ func _ready() -> void:
 	veil = Veil.new(); veil.name = "Veil"; veil.player = player; add_child(veil)
 	plume = _particles(48, 2.3, preload("res://player/shaders/breath.gdshader"), Vector2(0.5, 0.5), Vector3(0, 0.05, 0), 0.9)
 	plume.name = "Plume"
+	bits = _particles(24, 0.7, null, Vector2.ONE, Vector3(0, -7.0, 0), 0.3)
+	bits.name = "Crumbs"
+	for k: StringName in CRUMBS:
+		var gr := Gradient.new(); gr.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+		gr.offsets = PackedFloat32Array([0.0, 0.35, 0.7]); gr.colors = PackedColorArray([CRUMBS[k] * 0.8, CRUMBS[k] * 1.2, CRUMBS[k].lerp(Color(0.72, 0.78, 0.84), 0.75)])
+		var gt := GradientTexture1D.new(); gt.gradient = gr; gt.width = 32; _grain[k] = gt
 	Settings.watch("gfx/particles", self, func(v: float) -> void: _density = v)
 	Settings.watch("access/reduce_motion", self, func(v: bool) -> void: _still = v)
 
@@ -36,6 +44,11 @@ func _particles(n: int, life: float, shader: Shader, size: Vector2, gravity: Vec
 	var m := ParticleProcessMaterial.new()
 	m.gravity = gravity; m.damping_min = damp; m.damping_max = damp * 1.3
 	m.angle_min = 0.0; m.angle_max = 360.0
+	if shader == null:
+		var grain := SphereMesh.new(); grain.radius = 0.0016; grain.height = 0.0024; grain.radial_segments = 6; grain.rings = 2
+		var lit := StandardMaterial3D.new(); lit.vertex_color_use_as_albedo = true; lit.roughness = 0.35; grain.material = lit
+		g.process_material = m; g.draw_pass_1 = grain; add_child(g)
+		return g
 	if shader.resource_path.ends_with("breath.gdshader"):
 		var c := Curve.new(); c.add_point(Vector2(0, 0.10)); c.add_point(Vector2(0.25, 0.42)); c.add_point(Vector2(1, 1.0))
 		var ct := CurveTexture.new(); ct.curve = c; m.scale_curve = ct
@@ -85,13 +98,15 @@ func _breathe(delta: float) -> void:
 			var d: Vector3 = player.look_dir() * (0.55 + 1.1 * work) + Vector3(0, -0.10, 0) + player.velocity * 0.75
 			d += Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.16
 			var size := randf_range(0.7, 1.1) * (0.8 + 0.5 * work)
-			_emit(plume, at + player.look_dir() * 0.05, d, size, Color(1, 1, 1, thick))
+			plume.draw_pass_1.material.set_shader_parameter(&"thick", thick)
+			_emit(plume, at + player.look_dir() * 0.05, d, size)
 
 
-func _emit(g: GPUParticles3D, at: Vector3, vel: Vector3, size: float, col: Color) -> void:
-	var a := randf() * TAU
-	var x := Transform3D(Basis(Vector3.BACK, a).scaled(Vector3.ONE * size), at)
-	g.emit_particle(x, vel, col, Color(a, randf(), 0, 0), GPUParticles3D.EMIT_FLAG_POSITION | GPUParticles3D.EMIT_FLAG_ROTATION_SCALE | GPUParticles3D.EMIT_FLAG_VELOCITY | GPUParticles3D.EMIT_FLAG_COLOR | GPUParticles3D.EMIT_FLAG_CUSTOM)
+## The process material keeps its own books in CUSTOM and COLOR: hand it either and the grain dies at birth.
+func _emit(g: GPUParticles3D, at: Vector3, vel: Vector3, size: float) -> void:
+	g.global_position = at          # the box it is culled by goes where he goes; the grains stay where they are in the world
+	var x := Transform3D(Basis(Vector3.BACK, randf() * TAU).scaled(Vector3.ONE * size), at)
+	g.emit_particle(x, vel, Color.WHITE, Color.WHITE, GPUParticles3D.EMIT_FLAG_POSITION | GPUParticles3D.EMIT_FLAG_ROTATION_SCALE | GPUParticles3D.EMIT_FLAG_VELOCITY)
 
 
 ## Snow thrown by a hand, a knee, a body. Atmosphere has the particles.
@@ -129,6 +144,16 @@ func hurt(amount: float, kind: StringName, from: Vector3) -> void:
 	jolt(clampf(0.3 + amount, 0.0, 1.0))
 	veil.flash = maxf(veil.flash, clampf(0.35 + amount * 0.6, 0.0, 0.9)) if kind != &"cold" else veil.flash
 	if from != Vector3.ZERO: _jolt_dir.z = signf((from - player.head_position()).dot(player.head().basis.x)) * 0.7
+
+
+const CRUMBS := {&"puolukka": Color(0.62, 0.03, 0.05), &"sammal": Color(0.26, 0.31, 0.09), &"mushroom": Color(0.75, 0.45, 0.10), &"ration": Color(0.42, 0.28, 0.13)}
+
+## What does not go in: a few grains off the bitten thing, some of them only ice.
+func crumbs(kind: StringName, at: Vector3) -> void:
+	(bits.process_material as ParticleProcessMaterial).color_initial_ramp = _grain[kind if _grain.has(kind) else &"ration"]
+	for i in ceili(7.0 * minf(_density, 1.3)):
+		var d := Vector3(randf() - 0.5, randf() * 0.7, randf() - 0.5) * 0.55 + player.velocity
+		_emit(bits, at + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.02, d, randf_range(0.5, 1.2))
 
 
 func bite(_n_: int) -> void: jolt(0.10)

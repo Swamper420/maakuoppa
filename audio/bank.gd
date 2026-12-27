@@ -1,7 +1,6 @@
 extends RefCounted
 ## Every one-shot: where it lives in the mix, how far it carries, how much it matters. Files are
 ## sfx/<id>_1 .. _n (.wav, long ones .ogg) and already share a loudness inside a family, so `db` is a mixing decision.
-## SOUNDS.md says when each is used.
 
 const DIR := "res://audio/sfx/"
 
@@ -50,8 +49,8 @@ const TABLE := {
 	&"pekka/in_twig": [B, 0.0, 1.0, 5.0, 3, .02, 1, ""],
 	&"pekka/out_twig": [B, 0.0, 1.0, 5.0, 3, .02, 1, ""],
 	&"pekka/teeth": [B, 0.0, 1.0, 9.0, 3, .04, 1, ""],
-	&"pekka/chew_berry": [B, 0.0, 1.0, 6.0, 3, .04, 1, ""],
-	&"pekka/chew_moss": [B, 0.0, 1.0, 6.0, 3, .04, 1, ""],
+	&"pekka/chew_berry": [B, 0.0, 1.0, 6.0, 3, .04, 2, ""],
+	&"pekka/chew_moss": [B, 0.0, 1.0, 6.0, 3, .04, 2, ""],
 	&"pekka/swallow": [B, 0.0, 1.0, 4.0, 2, .04, 1, ""],
 	&"pekka/effort": [B, 0.0, 1.0, 10.0, 3, .03, 1, ""],
 	&"pekka/pain": [B, 0.0, 1.0, 20.0, 5, .02, 1, ""],

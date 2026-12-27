@@ -206,6 +206,21 @@ func run() -> void:
 	ok(player.held(0) == null and player.carry.front("food") == null and player.twig(), "eats while prone with twig in mouth")
 	await tap(0, "grip")
 	ok(not player.twig(), "grip near mouth removes twig")
+	# The food reaches the mouth before the hand does, and letting go at the lips eats it instead of dropping it
+	var more = load("res://arms/loose.gd").new()
+	arms.add_child(more); more.build(&"puolukka"); more.fresh({})
+	pose(0, Vector3(-0.04, 1.53, -0.45)); await secs(0.05)
+	ctl[0].set_input("grip", 1.0); player.give(more, 0); await secs(0.06)
+	var lips: Vector3 = player.head() * Vector3(0, -0.12, -0.10); var gap: float = more.global_position.distance_to(lips)
+	ok(more.bites_left == 2 and gap > 0.2, "food at arm's length is not eaten")
+	ctl[0].set_pose("aim", Transform3D(Basis(Vector3.UP, PI), Vector3(0.0, 1.55, -0.26)), Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	await secs(0.10)
+	ok(player.hands.h[0].palm.origin.distance_to(lips) > 0.135 and player.hands.at_mouth(0, lips), "the berries at the lips are enough")
+	await secs(0.25)
+	ok(more.bites_left == 1, "the first bite comes at once")
+	var kcal: float = player.body.energy
+	ctl[0].set_input("grip", 0.0); await secs(0.08)
+	ok(player.held(0) == null and not is_instance_valid(more) and player.body.energy > kcal, "letting go at the lips eats the rest")
 	# Shivering in VR while prone with empty hands outside holster zones does not grab holstered items or dig
 	pose(0, Vector3(-0.22, 1.35, -0.38))
 	pose(1, Vector3(0.22, 1.35, -0.38))

@@ -243,11 +243,12 @@ func tracks_near(pos: Vector3, radius: float, who := &"pekka") -> Array[Dictiona
 	return tracks.near(pos, radius, who, _t, grid.fill)
 
 
-## A new night: every hole and track is gone.
+## A new night: every hole and track is gone, and World puts the old trails of the forest back.
 func clear_tracks() -> void:
 	tracks.clear()
 	grid.clear()
 	deform.clear()
+	Game.ask(Game.world, &"lay_trails")
 
 
 # ---- in the air ----------------------------------------------------------------------------------

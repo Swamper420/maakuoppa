@@ -10,6 +10,7 @@ const L_MACHINE := 8
 const L_TRUNK := 16     # tree trunks near the player and machines
 const L_HANDLE := 32
 const L_UI := 64
+const L_HEAD := 128     # stops only the player's head: openings one sees and shoots through but does not climb out of
 const L_SOLID := L_WORLD | L_TRUNK      # stops walking, bolts and sight
 
 # render layers
@@ -55,8 +56,8 @@ const MAP_HALF := 240.0       # playable area is x, z in -240..240, metres
 
 ## Dugout, in the frame of site "dugout": origin on the surrounding ground surface above the middle of the
 ## room, slit faces -Z, hatch and ramp at +Z.
-const PIT_HALF := Vector3(1.5, 1.75, 1.7)     # room half width, depth below the surface, half length
-const PIT_RAMP := 2.2                          # extra length behind the room for the ramp under the hatch
+const PIT_HALF := Vector3(1.5, 1.90, 1.7)     # room half width, depth below the surface, half length
+const PIT_RAMP := 2.4                          # extra length behind the room for the ramp under the hatch
 
 const NIGHT_MINUTES := 14.0   # real minutes from 20:00 to 06:00
 

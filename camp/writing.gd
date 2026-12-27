@@ -2,23 +2,96 @@ extends RefCounted
 ## Every word Camp writes. Pekka is a moose hunter who keeps a notebook because the days would otherwise run together.
 ## Short, exact, dry. He reports. He does not joke, complain or explain. Finnish words are his own and glossed once.
 
-## Short instructions for the controllers. The main hand is selectable.
+## What the hand has to do next. {weapon} {stance} {grip} {wrist} {move} and the rest are filled in by guide.gd from the bindings
+## as they are set, so that left-handed players and odd controllers read the right name. One place, one verb, one control.
 const PROMPTS := {
-	&"still": "Keep still. Leave the twig in your mouth. It looks for heat.",
-	&"glow": "It sees your heat. Go prone and hold both empty triggers to cover yourself.",
-	&"dig": "Berries under the snow just ahead. Point down and hold one empty trigger to dig.",
-	&"eat": "Grip the berries and hold them to your mouth. Eat two handfuls.",
-	&"ridge": "Heavy steps on the ridge. Home is a low mound {metres} m to the {way}. Find the hatch on the south side.",
-	&"hatch": "The hatch is under the spruce boughs. Point at the rope and tap the trigger.",
-	&"shut": "Step off the ramp. Turn around and tap the trigger at the hatch cord.",
-	&"roof": "Do not move.",
-	&"slit": "Step up to the slit. Point at the shutter and tap the trigger to open it.",
-	&"shot": "Tap {btn} on your main hand for the bow. Hold that button to load. Trigger to shoot behind its right knee.",
-	&"wreck": "Get outside. Tap {btn} on your bow hand for the skillet. Trigger to strike the head three times.",
-	&"harvest": "Point at the copper behind the knee and tap the trigger. Take the cell pack too.",
-	&"bunk": "Shut the hatch. Point at the bunk and tap the trigger to sleep.",
-	&"bench": "Point at the bench and tap the trigger for repairs, bolts and upgrades.",
-	&"shelf": "Supplies on the shelf. Use the bench to spend them.",
+	# the first drift
+	&"still": "Lie still. It looks for heat. Leave the twig in your mouth: it hides your breath.",
+	&"still_more": "It stays as long as you move. Rest both hands and lie still.",
+	&"glow": "It sees your heat. Hold {stance} to lie down. Then hold both triggers, hands empty, to pull snow over you.",
+	&"stand": "It has gone. Tap {stance} to stand up.",
+	&"ridge": "Heavy steps on the ridge. Go home now: a low mound {way}. The hatch is on its south side.",
+	&"roof": "It is on the roof. Do not move.",
+	# the way
+	&"watch": "Turn your {wrist} wrist and look at the watch. It shows the task, the way and the distance.",
+	&"go": "{where}. The watch on your {wrist} wrist shows the way.",
+	&"forage": "{where}. The {move} stick walks, the {turn} stick turns.",
+	# food
+	&"dig": "{where}. Point an empty hand at the snow there and hold the trigger. Dig down to the soil.",
+	&"pick": "There they are. Point at them and {grip} to pick them up.",
+	&"eat": "Hold it at your mouth until it is eaten, or let go of it at your lips.",
+	&"coat": "There is food in the coat. Reach to your chest and {grip} to take it out. Then hold it at your mouth.",
+	&"tin": "There is food in the tin on the shelf. Point at the tin and pull the trigger.",
+	&"no_food": "Nothing is left here. Look under pines and beside old stumps, closer to home.",
+	# the dugout
+	&"hatch": "This mound is home. The hatch lies under spruce boughs on the south side. Point at its rope and pull the trigger.",
+	&"down": "The hatch is open. Walk down the ramp.",
+	&"shut": "Turn round. Point at the cord by the opening and pull the trigger to shut the hatch.",
+	&"shut_slit": "The slit is open. Point at the shutter and pull the trigger to close it.",
+	&"out": "To go out, point at the cord under the hatch and pull the trigger. Then walk up the ramp.",
+	&"up": "The hatch is open. Walk up the ramp.",
+	&"bunk": "Shut the hatch, point at the bunk and pull the trigger to sleep.",
+	&"bench": "The bench is on the right-hand wall. Point at it and pull the trigger for repairs, bolts and new parts.",
+	&"afford": "The shelf holds enough for a new part: {what}. Point at the bench and pull the trigger to fit it.",
+	&"shelf": "What you carried is on the shelf now. It is spent at the bench.",
+	# the first walker
+	&"slit": "The slit is in the front wall, above the step. Point at its shutter and pull the trigger.",
+	&"bow": "Tap {weapon} until the bow is in your hand.",
+	&"load": "Hold {weapon} until the bow is spanned and a bolt lies in the groove. Keep the other hand empty.",
+	&"shot": "Its back is to the slit. Aim at the cable behind its right knee and pull the trigger.",
+	&"no_bolts": "The quiver is empty. Point at the bench and pull the trigger. One stake and shards make three bolts.",
+	&"mend": "The ski is split. Point at the bench and pull the trigger to mend it. It takes copper wire.",
+	&"wreck": "The unit is down, {where}. It gets up again within a minute. Go round to the front of the mound.",
+	&"skillet": "Tap {weapon} until the skillet is in your hand.",
+	&"strike": "Stand at its head. Point the skillet between the optics and pull the trigger, or swing it. Three times.",
+	&"loose": "It is on its feet. Shoot the cable behind its right knee from cover, or sit in the dugout, hatch shut, until it has gone.",
+	&"harvest": "Point at the copper behind its knee and pull the trigger. Take the cell pack from its back too.",
+	# errands
+	&"strip": "Point at a spool and pull the trigger. It goes into the coat.",
+	&"map": "Point at the lid of the box and pull the trigger.",
+	&"take": "Point at it and {grip}. {stow} at your chest to put it in the coat.",
+	&"power": "Point at the cabinet and pull the trigger three times, or strike it with the skillet. It is loud. Know your way out first.",
+	&"anchor": "Point at the anchor and pull the trigger three times, or strike it with the skillet. To do: {left}.",
+	# waiting
+	&"survive_in": "Nothing to do but wait. With the hatch shut the dugout gives heat back. At four the bunk ends the night.",
+	&"survive_out": "Do not stay out. When your hands shake, go in and shut the hatch. {where}.",
+	&"sweep_home": "Be under the roof by 22:00, with hatch and slit shut. {where}.",
+	&"sweep_in": "Keep still until the steps have gone past. Do not open the hatch or the slit.",
+	&"sweep_out": "The line is walking. Let two of them see you, well away from the dugout, and they will follow. Then lose them.",
+	# staying alive
+	&"drone": "Rotors. Get under thick spruce, or hold {stance} to lie down. Then hold both triggers, hands empty, to pull snow over you.",
+	&"hunter": "A walker is near. It sees shapes and hears steps. Get behind a trunk, tap {stance} to crouch, and keep still.",
+	&"cold": "Your hands shake. Walk, dig or eat to get warm, or {shiver}. {where}.",
+	&"dawn": "It gets light at six. {where}. Be inside with the hatch shut before then.",
+}
+
+## How he calls the places, as the wrist gives them.
+const PLACES := {&"dugout": "The dugout", &"mast": "The relay mast", &"cabin": "Eino's cabin", &"depot": "The charging yard", &"uplink": "The uplink mast",
+	&"lake": "The lake", &"ridge": "The ridge", &"stand": "The moose stand", &"bog": "The bog", &"start": "The first drift"}
+const THINGS := {&"strip": "The spools", &"map": "The box", &"power": "The cabinet", &"anchor": "The next anchor"}
+const ITEMS := {&"wire": "Copper", &"wool": "The mittens", &"battery": "A cell pack", &"wood": "A pine stake", &"shard": "Shards", &"ration": "A ration",
+	&"puolukka": "Berries", &"sammal": "Moss", &"mushroom": "Chanterelles"}
+const FORAGE := {&"puolukka": "Berries under the snow", &"sammal": "Moss under the snow", &"mushroom": "Chanterelles under the snow"}
+
+## The first time he comes to a place this winter: what he says, and what the notebook keeps of it.
+const SITES := {
+	&"ridge": ["The ridge. From here the lake is white between the trees. So is a man.", "Stood on the ridge for a moment. The lake is white from there, and so is a man."],
+	&"stand": ["The moose stand. Father drove these nails.", "Went by the moose stand. Father's nails still hold."],
+	&"bog": ["The bog. We cut hay here once.", "Crossed the bog where we used to cut hay."],
+	&"lake": ["The lake. Ice takes no tracks. It gives no cover either.", "Walked on the lake. Ice takes no tracks and gives no cover."],
+	&"mast": ["The relay mast. It carried telephone calls until October.", "The relay mast carried telephone calls until October. My sister's was the last."],
+	&"cabin": ["Eino's cabin. No tracks at the door.", "There were no tracks at Eino's door. His skis are gone."],
+	&"depot": ["The charging yard. The gravel is from our road.", "They took the gravel for the yard from our road."],
+	&"uplink": ["The uplink. Everything they say to each other goes through this.", "Stood under the uplink. It hums in the teeth."],
+}
+
+## What a lost night teaches. {weapon} as above.
+const LESSONS := {
+	&"cold": "Walking, digging and food give heat. Lying in snow takes it. Go home and shut the hatch when the hands begin to shake.",
+	&"captured": "When one takes hold, tap {weapon} until the skillet is in the hand, and strike between its optics. It lets go once a night. Before that: trunks, darkness, no movement.",
+	&"blow": "Do not let one come within reach. Shoot the cable behind the right knee from cover, or lie still until it has gone.",
+	&"dawn": "Start for home by four. The watch gives the hour and the distance. The night counts only from the bunk, with the hatch shut.",
+	&"hunger": "Eat first, then do the work. Berries grow near home.",
 }
 
 ## Thoughts and remarks, shown as captions.
@@ -28,24 +101,25 @@ const LINES := {
 	&"wake": "The toe is the colour of a plum. That means it is still there.",
 	&"drone_goes": "It goes to the lake. Count to twenty.",
 	&"first_food": "Sour. Good.",
-	&"not_shut": "Hatch first.",
+	&"not_shut": "The hatch is open. Shut it first.",
 	&"slit_open": "The slit is open.",
-	&"not_now": "Not while it stands there.",
-	&"undone": "There is still the work. Lie down again if you mean it.",
-	&"early": "It is a long time until six. Lie down again if you mean it.",
+	&"not_now": "Not while one stands at the door.",
+	&"undone": "Not done yet: {what}. Lie down again to sleep all the same.",
+	&"early": "It is not four yet. Lie down again to sleep all the same.",
 	&"cannot_pay": "Not enough for that.",
 	&"no_wood": "No wood for bolts.",
 	&"installed": "It holds.",
-	&"dawn": "It gets light at six. Be under the ground.",
+	&"dawn": "It gets light at six.",
 	&"feeder": "Braided copper. Fifteen metres to a spool.",
 	&"map": "The map. A file. A hand drill.",
 	&"power": "The hum has stopped.",
 	&"anchor": "One less.",
 	&"uplink": "It is down.",
 	&"sweep_near": "They are coming in a line. Listen for the gaps between them.",
-	&"sweep_gone": "The line has gone past.",
+	&"sweep_gone": "The line has gone past. They found nothing.",
 	&"sweep_led": "They have turned after me. Good. Now lose them.",
-	&"walker_gives_up": "It has gone. Forty minutes of standing.",
+	&"walker_gives_up": "It has gone. I did not shoot.",
+	&"loose_gone": "It has gone back to its rounds.",
 	&"stands_still": "It has not moved. The wood does not creak.",
 }
 
@@ -71,16 +145,6 @@ const COUNT := ["none", "one", "two", "three", "four", "five", "six", "seven", "
 const NAMES := {&"toes_l": "the toes on the left", &"toes_r": "the toes on the right", &"fingers_l": "two fingers on the left hand", &"fingers_r": "two fingers on the right hand", &"nose": "the nose"}
 
 
-static func _main_button() -> String:
-	var dom := 1
-	var loop := Engine.get_main_loop()
-	if loop is SceneTree:
-		var settings := (loop as SceneTree).root.get_node_or_null("Settings")
-		if settings and settings.has_method("value"):
-			dom = int(settings.value("vr/dominant_hand"))
-	return "A" if dom == 1 else "X"
-
-
 static func _temp_text(t: int) -> String:
 	return "\u2212%d" % absi(t) if t < 0 else "%d" % t
 
@@ -89,15 +153,68 @@ static func prompt(id: StringName, vars := {}) -> String:
 	if not PROMPTS.has(id):
 		return ""
 	var t: String = PROMPTS[id]
-	if "{btn}" in t and not vars.has("btn"):
-		t = t.replace("{btn}", _main_button())
+	for k: String in vars:
+		t = t.replace("{%s}" % k, str(vars[k]))
+	return _capital(t)
+
+
+static func line(id: StringName, vars := {}) -> String:
+	var t: String = LINES.get(id, "")
 	for k: String in vars:
 		t = t.replace("{%s}" % k, str(vars[k]))
 	return t
 
 
-static func line(id: StringName) -> String:
-	return LINES.get(id, "")
+static func _capital(t: String) -> String:
+	return t.left(1).to_upper() + t.substr(1)
+
+
+## Time to notice a line and read it, in the dark, with something else going on.
+static func seconds(t: String) -> float:
+	return clampf(3.0 + t.length() / 11.0, 5.0, 16.0)
+
+
+static func place(site: StringName) -> String:
+	return PLACES.get(site, "The place")
+
+
+## Paced, not measured.
+static func metres(d: float) -> String:
+	var unit := 5.0 if d < 50.0 else 10.0
+	return "%d m" % int(maxf(roundf(d / unit), 1.0) * unit)
+
+
+## A few steps away: by his own left and right.
+static func near(to: Vector3, ahead: Vector3, d: float) -> String:
+	if d < 0.7:
+		return "at your feet"
+	var a := rad_to_deg(Vector2(ahead.x, ahead.z).angle_to(Vector2(to.x, to.z)))
+	var side: String = ["ahead", "ahead, to the right", "to the right", "behind you, to the right", "behind you", "behind you, to the left", "to the left", "ahead, to the left"][posmod(roundi(a / 45.0), 8)]
+	return ("a step " if d < 1.6 else "%d steps " % roundi(d / 0.75)) + side
+
+
+## The figures of a task, for the wrist and the notebook: "55 of 110 kcal", "1 of 3". "" where there is nothing to count.
+static func progress(t: Dictionary, carrying := 0) -> String:
+	var goal := int(roundf(float(t.get("goal", 1.0))))
+	var n := int(roundf(float(t.get("progress", 0.0))))
+	match t.get("type", &""):
+		&"eat": return "%d of %d kcal" % [n, goal]
+		&"bring":
+			if carrying > 0:
+				return "%d of %d, in the coat" % [mini(n + carrying, goal), goal]
+			return "%d of %d" % [n, goal] if goal > 1 else ""
+		&"take", &"break": return "%d of %d" % [n, goal] if goal > 1 else ""
+		&"survive": return "until " + hour_text(float(t.get("until", 28.0)))
+		&"sweep": return "from 22:00"
+	return ""
+
+
+## What a lost night teaches.
+static func lesson(reason: StringName, vars := {}) -> String:
+	var t: String = LESSONS.get(reason, "")
+	for k: String in vars:
+		t = t.replace("{%s}" % k, str(vars[k]))
+	return t
 
 
 static func count(n: int) -> String:
@@ -127,6 +244,9 @@ static func entry(r: Dictionary, n: Dictionary) -> String:
 	var s: PackedStringArray = []
 	s.append("%s degrees%s." % [_temp_text(int(n.weather.temperature)), _sky(n.weather)])
 	s.append_array(_event(r, n))
+	for id: Variant in r.get("places", []):
+		if SITES.has(id):
+			s.append(SITES[id][1])
 	_machines(s, r)
 	_food(s, r)
 	_body(s, r)

@@ -315,39 +315,39 @@ func _bow() -> void:
 ## Lengthwise section: the slit is to the left. Dimensions of camp/plan.gd, 62 units to the metre.
 func _dugout() -> void:
 	var p := func(z: float, y: float) -> Vector2: return Vector2(212 + z * 62.0, 190 - y * 62.0)
-	var cut: Array = [p.call(-3.4, 0.0), p.call(-1.92, 0.0), p.call(-1.92, -1.97), p.call(1.8, -1.97), p.call(4.06, -0.12), p.call(4.95, 0.0)]
+	var cut: Array = [p.call(-3.4, 0.0), p.call(-1.92, 0.0), p.call(-1.92, -2.10), p.call(1.8, -2.10), p.call(4.26, -0.12), p.call(4.95, 0.0)]
 	_hatch(cut + [p.call(4.95, -2.7), p.call(-3.4, -2.7)], 9.0, 0.785, 0.9)
 	_l(cut, 1.4)
-	for i in 11:                                     # birch trunks of the front wall, seen from their ends
-		draw_arc(p.call(-1.81, -1.68 + i * 0.145), 4.3, 0, TAU, 16, Look.INK, 1.3, true)
-	_l([p.call(-1.7, -1.75), p.call(1.7, -1.75)], 2.4)
-	var st := [p.call(1.7, -1.75)]
+	for i in 12:                                     # birch trunks of the front wall, seen from their ends
+		draw_arc(p.call(-1.81, -1.83 + i * 0.145), 4.3, 0, TAU, 16, Look.INK, 1.3, true)
+	_l([p.call(-1.7, -1.90), p.call(1.7, -1.90)], 2.4)
+	var st := [p.call(1.7, -1.90)]
 	for i in 6:
-		var y := -1.75 + 1.73 * (i + 1) / 6.0
-		st.append(p.call(1.7 + 2.2 * i / 6.0, y))
-		st.append(p.call(1.7 + 2.2 * (i + 1) / 6.0, y))
+		var y := -1.90 + 1.88 * (i + 1) / 6.0
+		st.append(p.call(1.7 + 2.4 * i / 6.0, y))
+		st.append(p.call(1.7 + 2.4 * (i + 1) / 6.0, y))
 	_l(st, 1.8)
-	_l([p.call(-2.05, 0.28), p.call(1.95, 0.08)], 2.4)   # roof poles
-	_l([p.call(-2.05, 0.40), p.call(1.95, 0.20)], 2.4)
+	_l([p.call(-2.05, 0.54), p.call(1.95, 0.305)], 2.4)   # roof poles
+	_l([p.call(-2.05, 0.66), p.call(1.95, 0.425)], 2.4)
 	for i in 21:
 		var z := -2.0 + i * 0.196
-		_l([p.call(z, 0.278 - (z + 2.05) * 0.05), p.call(z, 0.398 - (z + 2.05) * 0.05)], 1.0)
-	_l([p.call(-3.4, 0.35), p.call(-2.75, 0.30), p.call(-2.3, 0.45), p.call(-2.0, 0.72), p.call(-1.2, 0.93), p.call(0.2, 0.86), p.call(1.4, 0.74), p.call(1.95, 0.60)], 2.6)
-	_l([p.call(4.0, 0.22), p.call(4.4, 0.36), p.call(4.95, 0.34)], 2.6)
+		_l([p.call(z, 0.54 - (z + 2.05) * 0.0588), p.call(z, 0.66 - (z + 2.05) * 0.0588)], 1.0)
+	_l([p.call(-3.4, 0.35), p.call(-2.75, 0.30), p.call(-2.3, 0.55), p.call(-2.0, 0.95), p.call(-1.2, 1.18), p.call(0.2, 1.11), p.call(1.4, 0.99), p.call(1.95, 0.85)], 2.6)
+	_l([p.call(4.2, 0.22), p.call(4.55, 0.36), p.call(4.95, 0.34)], 2.6)
 	for i in 240:
 		var z := _rng.randf_range(-3.35, 1.9)
-		var top := 0.31 if z < -2.6 else (0.55 if z < -2.0 else 0.70)
-		var low := 0.03 if z < -2.1 else 0.42 - (z + 2.05) * 0.05
+		var top := 0.31 if z < -2.6 else (0.70 if z < -2.0 else 0.95)
+		var low := 0.03 if z < -2.1 else 0.68 - (z + 2.05) * 0.0588
 		if z > -2.9 and z < -2.0 and low < 0.3: continue
 		draw_circle(p.call(z, _rng.randf_range(low + 0.03, top)), 0.8, Color(Look.INK, 0.5), true, -1.0, true)
-	_l([p.call(1.93, 0.42), p.call(3.95, 0.10)], 4.0)    # hatch and its boughs
+	_l([p.call(1.93, 0.66), p.call(4.15, 0.08)], 4.0)    # hatch and its boughs
 	for i in 9:
-		var q: Vector2 = p.call(2.05 + i * 0.22, 0.42 - i * 0.034)
+		var q: Vector2 = p.call(2.05 + i * 0.24, 0.63 - i * 0.063)
 		_l([q, q + Vector2(9, -9)], 1.1)
 		_l([q, q + Vector2(-5, -10)], 1.1)
-	_fill([p.call(-1.95, -0.05), p.call(-1.95, 0.18), p.call(-1.66, 0.18), p.call(-1.66, -0.05)])
+	_fill([p.call(-1.95, -0.05), p.call(-1.95, 0.24), p.call(-1.66, 0.24), p.call(-1.66, -0.05)])
 	_l([p.call(-2.1, -0.06), p.call(-1.66, -0.06)], 2.0)
-	_l([p.call(-1.66, -0.08), p.call(-1.66, 0.20)], 3.4)
+	_l([p.call(-1.66, -0.08), p.call(-1.66, 0.26)], 3.4)
 	for i in 13:                                     # juniper
 		var a := lerpf(2.75, 1.0, i / 12.0)
 		var b: Vector2 = p.call(-2.42, 0.06)
@@ -355,20 +355,20 @@ func _dugout() -> void:
 		_l([b, e], 1.0)
 		_l([b.lerp(e, 0.6), b.lerp(e, 0.6) + Vector2(-5, -6)], 0.8)
 		_l([b.lerp(e, 0.75), b.lerp(e, 0.75) + Vector2(5, -6)], 0.8)
-	_l([p.call(-1.7, -1.51), p.call(-1.18, -1.51), p.call(-1.18, -1.75)], 1.8)
-	_l([p.call(-0.98, -0.91), p.call(0.64, -0.91)], 3.2)  # bench
+	_l([p.call(-1.7, -1.53), p.call(-1.18, -1.53), p.call(-0.68, -1.90)], 1.8)
+	_l([p.call(-0.98, -1.06), p.call(0.64, -1.06)], 3.2)  # bench
 	for z: float in [-0.9, 0.56]:
-		_l([p.call(z, -0.91), p.call(z, -1.75)], 2.0)
-	_fill([p.call(-0.72, -1.29), p.call(1.26, -1.29), p.call(1.26, -1.75), p.call(-0.72, -1.75)])
-	_l([p.call(-0.72, -1.75), p.call(-0.72, -1.29), p.call(1.26, -1.29), p.call(1.26, -1.75)], 2.0)
-	_l([p.call(-0.70, -1.22), p.call(-0.2, -1.18), p.call(0.6, -1.21), p.call(1.24, -1.20), p.call(1.26, -1.29)], 1.6)
-	var h: Vector2 = p.call(-1.36, -1.51)            # a man at the slit
+		_l([p.call(z, -1.06), p.call(z, -1.90)], 2.0)
+	_fill([p.call(-0.72, -1.44), p.call(1.26, -1.44), p.call(1.26, -1.90), p.call(-0.72, -1.90)])
+	_l([p.call(-0.72, -1.90), p.call(-0.72, -1.44), p.call(1.26, -1.44), p.call(1.26, -1.90)], 2.0)
+	_l([p.call(-0.70, -1.37), p.call(-0.2, -1.33), p.call(0.6, -1.36), p.call(1.24, -1.35), p.call(1.26, -1.44)], 1.6)
+	var h: Vector2 = p.call(-1.36, -1.53)            # a man at the slit
 	draw_circle(h + Vector2(-2, -88), 8.0, Look.INK, false, 1.6, true)
 	_l([h + Vector2(0, -79), h + Vector2(2, -42), h + Vector2(-4, -20), h], 1.6)
 	_l([h + Vector2(2, -42), h + Vector2(8, -20), h + Vector2(6, 0)], 1.6)
 	_l([h + Vector2(0, -74), h + Vector2(-6, -64), h + Vector2(-14, -84)], 1.6)
-	_dim(p.call(1.42, -1.72), p.call(1.42, 0.08), "1.8 m")
-	_num(1, Vector2(446, 96), p.call(3.1, 0.24))
-	_num(2, Vector2(330, 408), p.call(0.9, -1.42))
-	_num(3, Vector2(150, 408), p.call(-0.6, -0.93))
+	_dim(p.call(1.42, -1.87), p.call(1.42, 0.33), "2.2 m")
+	_num(1, Vector2(446, 96), p.call(3.1, 0.36))
+	_num(2, Vector2(330, 408), p.call(0.9, -1.57))
+	_num(3, Vector2(150, 408), p.call(-0.6, -1.08))
 	_num(4, Vector2(30, 60), p.call(-1.68, 0.12))

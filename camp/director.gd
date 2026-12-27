@@ -8,6 +8,7 @@ const Plan := preload("res://camp/plan.gd")
 
 ## The first night, in order. Each phase ends on a fact.
 enum Act { NONE, DRIFT, FORAGE, RIDGE, ROOF, STEP_DOWN, STAND, DOWN, HARVEST, FREE }
+const PATIENCE := 210.0          # how long it stands before the slit
 
 var camp: Node
 var act := Act.NONE
@@ -31,9 +32,11 @@ var _dawn := 0
 var _was_line := false
 var _line_over := false
 var _shot_at := -1.0
-var _home_said := false
 var _stood_there := 0.0
 var _run := 0
+var _clock := 0.0                # seconds of this module's own time
+var _talk := {}                  # machine -> when it has finished speaking
+var _loose_t := 0.0
 
 
 func _ready() -> void:
@@ -46,9 +49,7 @@ func _ready() -> void:
 	Events.bolt_fired.connect(func(_b: Dictionary) -> void:
 		if act == Act.STAND:
 			_shot_at = _t)
-	Events.machine_salvaged.connect(func(_m: Node3D, _k: StringName) -> void:
-		if act == Act.HARVEST:
-			camp.hint(&"shelf", 8.0))
+	Events.machine_spoke.connect(func(m: Node3D, _l: StringName, _t: String, seconds: float) -> void: _talking(m, seconds))
 
 
 func begin(data: Dictionary) -> void:
@@ -63,8 +64,6 @@ func begin(data: Dictionary) -> void:
 	_was_line = false
 	if data.get("script", &"") == &"first":
 		_enter(Act.DRIFT)
-	elif camp.night() <= 2:
-		camp.hint(&"bench", 12.0)
 
 
 func stop() -> void:
@@ -78,7 +77,22 @@ func stop() -> void:
 	_near = 40.0
 	_ate = false
 	_found = false
-	_home_said = false
+	_talk.clear()
+	_loose_t = 0.0
+
+
+## The walker of the first night, or null.
+func unit() -> Node3D:
+	return walker if is_instance_valid(walker) else null
+
+
+func walker_dead() -> bool:
+	return unit() != null and walker.get("alive") == false
+
+
+## It stands with its back to the slit, as it should for the shot.
+func at_slit() -> bool:
+	return act == Act.STAND and _alive(walker)
 
 
 ## Something hostile is at the door: no sleeping now.
@@ -96,6 +110,7 @@ func besieged() -> bool:
 
 func tick(delta: float, clock: float) -> void:
 	_t += delta
+	_clock += delta
 	_tick += delta
 	if _tick < 0.2:
 		return
@@ -118,6 +133,8 @@ func tick(delta: float, clock: float) -> void:
 		_walk_line(step, clock)
 	if act != Act.NONE:
 		_play(step)
+	elif walker != null:
+		_loose(step)
 
 
 # ------------------------------------------------------------------ patrols
@@ -303,8 +320,9 @@ func _enter(a: Act) -> void:
 			_order(drone, &"patrol", {route = pts})
 			camp.learn(&"seen_drone")
 		Act.FORAGE:
-			camp.hint(&"dig", 14.0)
+			camp.guide.reset()
 		Act.RIDGE:
+			camp.tasks.postpone(&"eat")          # food can wait, this cannot
 			_spawn_walker()
 		Act.ROOF:
 			_order(walker, &"stand_on_roof", {pos = _roof(), seconds = 60.0})
@@ -313,12 +331,10 @@ func _enter(a: Act) -> void:
 			_stand_before_slit()
 		Act.STAND:
 			_stood_there = 0.0
-			camp.hint(&"slit", 14.0)
-		Act.DOWN:
-			camp.hint(&"wreck", 12.0, {}, true)
+			camp.tasks.finish(&"roof")
 		Act.HARVEST:
-			camp.hint(&"harvest", 14.0)
 			camp.tasks.finish(&"home")
+			camp.tasks.finish(&"roof")
 			camp.tasks.finish(&"shot")
 			camp.tasks.finish(&"wreck")
 		Act.FREE:
@@ -333,7 +349,6 @@ func _play(delta: float) -> void:
 		Act.FORAGE:
 			if _found and _beat == 0:
 				_beat = 1
-				camp.hint(&"eat", 9.0)
 			if _ate and _beat < 2:
 				_beat = 2
 				camp.say(&"first_food")
@@ -359,10 +374,13 @@ func _play_drift(me: Vector3) -> void:
 	var glow: float = Game.ask(Game.player, &"heat_signature", [], 0.0)
 	if _beat == 0 and _t > 2.0:
 		_beat = 1
-		camp.hint(&"still", 9.0)
-		camp.say(&"wake", 5.0)
+		camp.hint(&"still")
+	if _beat == 1 and _t > 11.0:
+		camp.remark(&"wake", 5.0)
 	if glow > 0.45 and _t > 4.0:
-		camp.hint(&"glow", 8.0)
+		camp.hint(&"glow")
+	elif _beat == 1 and _t > 26.0 and _stood_there < 1.0:
+		camp.hint(&"still_more")
 	# It leaves when it has seen nothing for a while; moving about keeps it here.
 	if quiet < 0.5 or glow > 0.3:
 		_stood_there = 0.0
@@ -371,11 +389,11 @@ func _play_drift(me: Vector3) -> void:
 	if _beat == 1 and _t > 9.0 and (_stood_there > 6.0 or _t > 60.0):
 		_beat = 2
 		_order(drone, &"scan", {pos = me})
-		_speak(&"SCAN_COMPLETE", drone)
+		_speech = _speak(&"SCAN_COMPLETE", drone)
 		if _stood_there > 6.0:
 			camp.learn(&"scanned")
 		_t = 100.0
-	if _beat == 2 and _t > 105.5:
+	if _beat == 2 and _t > 101.0 + _speech:
 		_beat = 3
 		var lake: Vector3 = camp._site(&"lake").origin
 		_order(drone, &"goto", {pos = lake + Vector3.UP * 20.0})
@@ -404,7 +422,7 @@ func _spawn_walker() -> void:
 	if walker == null:
 		return
 	var home := _home().origin
-	camp.hint(&"ridge", 12.0, {metres = int(roundf(_flat(me, home) / 5.0) * 5.0), way = Writing.compass(home - me)})
+	camp.hint(&"ridge", 0.0, {way = "%s to the %s" % [Writing.metres(_flat(me, home)), Writing.compass(home - me)]})
 
 
 func _play_ridge(me: Vector3) -> void:
@@ -413,15 +431,10 @@ func _play_ridge(me: Vector3) -> void:
 			_enter(Act.FREE)
 		return
 	if camp._is_in():
-		if not _home_said:
-			_home_said = true
-			camp.hint(&"shut", 7.0)
 		if camp.sealed() > 0.9 and camp._inside_for > 2.0:
 			camp.tasks.finish(&"home")
 			_enter(Act.ROOF)
 		return
-	if _flat(me, _home().origin) < 9.0:
-		camp.hint(&"hatch", 8.0)
 	# It works its way toward him: a point nearer each time, never quite on him, until it really has him.
 	if walker.get("state") in [&"attack", &"pin", &"follow"] or float(walker.get("suspicion") if walker.get("suspicion") != null else 0.0) > 0.75:
 		_unscript(walker)
@@ -437,6 +450,7 @@ func _play_ridge(me: Vector3) -> void:
 		_order(walker, &"goto", {pos = _goal, scan = 5.0})
 
 var _goal := Vector3.ZERO
+var _speech := 0.0               # how long the last scripted line takes
 
 
 func _play_roof() -> void:
@@ -446,30 +460,31 @@ func _play_roof() -> void:
 	if _beat == 0 and (up or _t > 75.0):
 		_beat = 1
 		_t = 0.0
-		camp.hint(&"roof", 5.0)
-	elif _beat == 1 and _t > 4.5:
+		camp.hint(&"roof")
+	elif _beat == 1 and _t > 4.5 and not speaking(walker):
 		_beat = 2
-		_speak(&"PROXIMITY", walker)
-	elif _beat == 2 and _t > 11.5:
+		_t = 0.0
+		_speech = _speak(&"PROXIMITY", walker)
+	elif _beat == 2 and _t > _speech + 4.0 and not speaking(walker):
 		_beat = 3
-		_speak(&"SURRENDER", walker)
-	elif _beat == 3 and _t > 19.0:
+		_t = 0.0
+		_speech = _speak(&"SURRENDER", walker)
+	elif _beat == 3 and _t > _speech + 3.5 and not speaking(walker):
 		_beat = 4
+		_t = 0.0
 		camp.say(&"stands_still")
-	elif _beat == 4 and _t > 25.0:
+	elif _beat == 4 and _t > 6.0:
 		_enter(Act.STEP_DOWN)
 
 
 func _stand_before_slit() -> void:
-	_order(walker, &"goto", {pos = _front(), facing = -_home().basis.z, face = -_home().basis.z, seconds = 120.0, hold = 120.0})
+	_order(walker, &"goto", {pos = _front(), facing = -_home().basis.z, face = -_home().basis.z, seconds = PATIENCE, hold = PATIENCE})
 
 
 func _play_stand(delta: float) -> void:
 	if not _alive(walker) or walker.get("downed") == true:
 		return
 	_stood_there += delta
-	if camp.dugout.shutter_open > 0.4:
-		camp.hint(&"shot", 14.0)
 	if _shot_at >= 0.0 and _t > _shot_at + 1.2:          # a bolt went past it
 		_shot_at = -1.0
 		_misses += 1
@@ -486,22 +501,40 @@ func _play_stand(delta: float) -> void:
 		return
 	if not camp._is_in() and _stood_there > 3.0 and camp.dugout.hatch_open > 0.3:
 		_enter(Act.FREE)                                  # he came up to meet it
-	elif _stood_there > 150.0:
+	elif _stood_there > PATIENCE:
 		# Nobody shot. It has other places to be.
-		camp.tasks.skip(&"shot")
-		camp.tasks.skip(&"wreck")
-		camp.tasks.skip(&"wire")
 		camp.say(&"walker_gives_up")
-		_order(walker, &"leave")
-		act = Act.NONE
-		camp.hint(&"bunk", 9.0)
+		_let_go()
+
+
+## It has been let loose, or got up again. Once it has lost him for a while it goes, and the tasks about it go with it: the night
+## must not hang on a machine that is somewhere else.
+func _loose(delta: float) -> void:
+	if not _alive(walker) or walker.get("downed") == true or walker.get("state") in [&"attack", &"pin", &"follow", &"search"] \
+			or not (camp.tasks.current().get("type", &"") in [&"home", &"wait", &"shot", &"wreck"]):
+		_loose_t = 0.0
+		return
+	_loose_t += delta
+	if _loose_t > (45.0 if camp._is_in() and camp.sealed() > 0.9 else 150.0):
+		camp.say(&"loose_gone")
+		_let_go()
+
+
+func _let_go() -> void:
+	if camp._is_in():
+		camp.tasks.finish(&"home")
+	for id: StringName in [&"roof", &"shot", &"wreck", &"wire"]:
+		camp.tasks.skip(id)
+	_order(walker, &"leave")
+	walker = null
+	act = Act.NONE
 
 
 func _on_down(m: Node3D, _seconds: float) -> void:
-	if act != Act.NONE and m == walker and act != Act.HARVEST:
+	if walker != null and m == walker and act != Act.HARVEST:
 		roof_kill = act == Act.STAND and camp._is_in()
-		camp.tasks.finish(&"home")
-		camp.tasks.finish(&"shot")
+		for id: StringName in [&"home", &"roof", &"shot"]:
+			camp.tasks.finish(id)
 		_enter(Act.DOWN)
 
 
@@ -583,9 +616,23 @@ func _front() -> Vector3:
 	return _home() * Vector3(-0.16, 0.0, -Plan.HZ - 3.1)
 
 
-func _speak(id: StringName, who: Node3D) -> void:
+## Says a scripted line and returns how long it takes. Never on top of one the same machine is still saying: the beats ask
+## speaking() first, and the lines are not equally long in both languages.
+func _speak(id: StringName, who: Node3D) -> float:
+	if who == null or not is_instance_valid(who):
+		return 0.0
+	var seconds := float(Game.ask(Game.audio, &"speak", [id, who], 0.0))
+	_talking(who, seconds)
+	return seconds
+
+
+func _talking(who: Node3D, seconds: float) -> void:
 	if who != null and is_instance_valid(who):
-		Game.ask(Game.audio, &"speak", [id, who])
+		_talk[who.get_instance_id()] = _clock + seconds + 0.4
+
+
+func speaking(who: Node3D) -> bool:
+	return who != null and is_instance_valid(who) and _clock < float(_talk.get(who.get_instance_id(), -1.0))
 
 
 # ------------------------------------------------------------------ tests
@@ -609,6 +656,8 @@ func skip_to(what: StringName) -> void:
 	camp._set_in(true)
 	camp.dugout.set_hatch(false)
 	camp.tasks.finish(&"home")
+	if what != &"roof":
+		camp.tasks.finish(&"roof")
 	match what:
 		&"roof":
 			if walker:

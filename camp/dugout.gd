@@ -241,7 +241,7 @@ func _head_room() -> float:
 	if p == null:
 		return 0.0
 	var l := (lid.get_parent() as Node3D).to_local(p)
-	if l.z < 0.1 or l.z > 1.95 or l.x < 0.08 or l.x > Plan.LID_HX * 2.0 or l.y < -0.16 or l.y > 0.9:
+	if l.z < 0.1 or l.z > Plan.LID_LEN - 0.1 or l.x < 0.08 or l.x > Plan.LID_HX * 2.0 or l.y < -0.16 or l.y > 0.9:
 		return 0.0
 	return minf(atan2(l.y + 0.16, l.x), 1.3)
 
@@ -297,7 +297,7 @@ func _on_lid_moved(hand: int, palm: Transform3D, delta: float, h: Handle) -> voi
 func _place_cord() -> void:
 	var edge := to_local(lid.global_transform * Vector3(Plan.LID_HX * 2 - 0.2, -0.06, 0.55)) if is_inside_tree() else Vector3.ZERO
 	var k := smoothstep(0.5, 1.3, _lid_angle)
-	hatch_in.position = (edge + Vector3(0, -0.05, 0)).lerp(Vector3(-0.42, -0.30, 2.62), k)
+	hatch_in.position = (edge + Vector3(0, -0.05, 0)).lerp(Vector3(-0.42, -0.22, 2.62), k)
 	if _cord:
 		var way := hatch_in.position - edge
 		var y := way.normalized()
@@ -456,26 +456,35 @@ func _collision() -> void:
 	var mid := Vector3(0, P.FLOOR * 0.5, P.HZ + run * 0.5)
 	_box(self, mid - slope.y * 0.15, Vector3(P.PASS_HX * 2 + 0.3, 0.3, Vector2(run, P.FLOOR).length() + 0.1), slope, &"wood")
 	_box(self, Vector3(0, -0.14, P.RAMP_END + 0.55), Vector3(5.6, 0.24, 1.1), Basis.IDENTITY, &"snow")
-	_box(self, Vector3(0, -0.16, -2.55), Vector3(5.6, 0.30, 1.2), Basis.IDENTITY, &"snow")
-	# walls
+	_box(self, Vector3(0, -0.24, -2.55), Vector3(5.6, 0.30, 1.2), Basis.IDENTITY, &"snow")
+	# walls, up to the poles
 	for s: float in [-1.0, 1.0]:
-		_box(self, Vector3(s * (P.HX + t * 0.5), deep * 0.5 + 0.1, 0), Vector3(t, -deep + 0.2, P.HZ * 2 + t * 2))
-		_box(self, Vector3(s * (P.PASS_HX + 0.02 + t * 0.5), deep * 0.5 - 0.02, (P.HZ + P.RAMP_END) * 0.5 + 0.1), Vector3(t, -deep, run))
-		_box(self, Vector3(s * (P.PASS_HX + P.HX + 0.1) * 0.5, deep * 0.5 + 0.12, P.HZ + t * 0.5), Vector3(P.HX - P.PASS_HX + 0.1, -deep + 0.24, t))
-		# beside the slit
-		_box(self, Vector3(s * (P.SLIT_HX + P.HX + 0.1) * 0.5, 0.05, -P.HZ - t * 0.5), Vector3(P.HX - P.SLIT_HX + 0.1, 0.6, t))
-	_box(self, Vector3(0, (deep + P.SLIT_LOW) * 0.5, -P.HZ - t * 0.5), Vector3(P.HX * 2 + t * 2, P.SLIT_LOW - deep, t))
-	_box(self, Vector3(0, P.SLIT_HIGH + 0.1, -P.HZ - t * 0.5), Vector3(P.HX * 2 + t * 2, 0.2, t))
-	# roof: solid enough for a hundred and eighty kilos; the underside a little higher than the poles, for hats
+		_wall(s * (P.HX + t * 0.5), 0.0, t, P.HZ * 2 + t * 2, deep, P.CEIL_FRONT + 0.05)
+		_wall(s * (P.PASS_HX + 0.02 + t * 0.5), (P.HZ + P.RAMP_END) * 0.5 + 0.1, t, run, deep, 0.02)
+		_wall(s * (P.PASS_HX + 0.02 + t * 0.5), P.HZ + 0.45, t, 0.9, 0.0, P.lid_y(P.HZ + 0.9) - 0.02)
+		_wall(s * (P.PASS_HX + P.HX + 0.1) * 0.5, P.HZ + t * 0.5, P.HX - P.PASS_HX + 0.1, t, deep, P.CEIL_BACK + 0.06)
+		_wall(s * (P.SLIT_HX + P.HX + 0.1) * 0.5, -P.HZ - t * 0.5, P.HX - P.SLIT_HX + 0.1, t, P.SLIT_LOW - 0.1, P.CEIL_FRONT + 0.1)
+	_wall(0.0, -P.HZ - t * 0.5, P.HX * 2 + t * 2, t, deep, P.SLIT_LOW)
+	_wall(0.0, -P.HZ - t * 0.5, P.HX * 2 + t * 2, t, P.SLIT_HIGH, P.CEIL_FRONT + 0.1)
+	# the lintel and the rails of the shutter stand out from the wall; and the slit is for eyes and bolts, not for heads
+	_box(self, Vector3(0, (P.SLIT_HIGH + P.CEIL_FRONT) * 0.5, -P.HZ + 0.04), Vector3(P.HX * 2, P.CEIL_FRONT - P.SLIT_HIGH, 0.08))
+	_box(self, Vector3(0.42, P.SLIT_LOW - 0.034, -P.HZ + 0.052), Vector3(1.92, 0.022, 0.06))
+	_box(self, Vector3(0, (P.SLIT_LOW + P.SLIT_HIGH) * 0.5, -P.HZ - 0.03), Vector3(P.SLIT_HX * 2, P.SLIT_HIGH - P.SLIT_LOW, 0.1), Basis.IDENTITY, &"head")
+	(get_node(^"Solid_head") as StaticBody3D).collision_layer = Defs.L_HEAD
+	for q: Vector2 in P.POSTS:
+		_wall(q.x, q.y, 0.10, 0.10, deep, P.ceiling(q.y))
+	# roof: solid enough for a hundred and eighty kilos. Its underside is the poles as they are drawn, sag and all, and the beam is
+	# there too: the headset is kept out of them by these boxes (player/vr_rig.gd).
 	var tilt := Basis(Vector3.RIGHT, atan2(P.CEIL_FRONT - P.CEIL_BACK, P.HZ * 2))
-	# Stop at the room wall. A rear overhang catches the standing capsule
-	# half a metre up the ramp, before the player can step under the lintel.
-	_box(self, Vector3(0, (P.CEIL_FRONT + P.CEIL_BACK) * 0.5 + 0.235, -0.15), Vector3(P.HX * 2 + t * 2, 0.2, P.HZ * 2 + 0.2), tilt)
+	_box(self, Vector3(0, (P.CEIL_FRONT + P.CEIL_BACK) * 0.5 - 0.02, 0) + tilt.y * 0.14, Vector3(P.HX * 2 + t * 2, 0.28, P.HZ * 2 + 0.2), tilt)
+	_box(self, Vector3(0, P.ceiling(P.BEAM_Z) - 0.055, P.BEAM_Z), Vector3(P.HX * 2, P.BEAM_R * 2.0, P.BEAM_R * 2.0))
+	# header and boards between the room and the opening
+	_box(self, Vector3(0, P.CEIL_BACK + 0.10, P.HZ), Vector3(P.PASS_HX * 2 + 0.5, 0.24, 0.12))
+	_box(self, Vector3(0, P.CEIL_BACK + 0.21, (P.HZ + P.OPEN_Z) * 0.5 + 0.02), Vector3(P.PASS_HX * 2 + 0.5, 0.14, P.OPEN_Z - P.HZ))
 	# firing step, with a slope a boot can take
 	_box(self, Vector3(0, P.FLOOR + P.STEP_H * 0.5, (-P.HZ + P.STEP_Z) * 0.5), Vector3(P.HX * 2, P.STEP_H, P.STEP_Z + P.HZ))
-	var sr := 0.42
-	var sb := Basis(Vector3.RIGHT, atan2(P.STEP_H, sr))
-	_box(self, Vector3(0, P.FLOOR + P.STEP_H * 0.5, P.STEP_Z + sr * 0.5) - sb.y * 0.05, Vector3(P.HX * 2, 0.1, Vector2(sr, P.STEP_H).length()), sb, &"moss")
+	var sb := Basis(Vector3.RIGHT, atan2(P.STEP_H, P.STEP_RUN))
+	_box(self, Vector3(0, P.FLOOR + P.STEP_H * 0.5, P.STEP_Z + P.STEP_RUN * 0.5) - sb.y * 0.05, Vector3(P.HX * 2, 0.1, Vector2(P.STEP_RUN, P.STEP_H).length()), sb, &"moss")
 	for b: AABB in [P.BENCH, P.BUNK]:
 		_box(self, b.get_center(), b.size)
 	for y: float in [0.0, 0.38, 0.76]:
@@ -495,21 +504,32 @@ func _collision() -> void:
 	add_child(body)
 
 
+func _wall(x: float, z: float, wide: float, long: float, from: float, to: float) -> void:
+	_box(self, Vector3(x, (from + to) * 0.5, z), Vector3(wide, to - from, long))
+
+
 ## The mound as a triangle soup, with the opening left out.
 static func mound_faces(step: float) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	var e := Plan.EDGE.grow(0.45)
 	var xs := Plan.cuts(e.position.x, e.end.x, step, [-Plan.PASS_HX, Plan.PASS_HX])
-	var zs := Plan.cuts(e.position.y, e.end.y, step, [-1.72, Plan.OPEN_Z, Plan.LID_B.y])
+	var zs := Plan.cuts(e.position.y, e.end.y, step, [Plan.SLIT_OUT, -1.72, Plan.OPEN_Z, Plan.LID_B.y])
 	for i in xs.size() - 1:
 		for j in zs.size() - 1:
-			if Plan.in_opening((xs[i] + xs[i + 1]) * 0.5, (zs[j] + zs[j + 1]) * 0.5):
+			var mid := Vector2(xs[i] + xs[i + 1], zs[j] + zs[j + 1]) * 0.5
+			if Plan.in_opening(mid.x, mid.y) or Plan.in_slit(mid.x, mid.y):
 				continue
 			var q: Array[Vector3] = []
 			for c: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
 				var x := xs[i + c.x]
 				var z := zs[j + c.y]
 				q.append(Vector3(x, Plan.hump(x, z), z))
+			out.append_array([q[0], q[1], q[2], q[0], q[2], q[3]])
+	for i in 4:
+		for j in 3:
+			var q: Array[Vector3] = []
+			for c: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				q.append(Plan.brow((i + c.x) / 4.0, (j + c.y) / 3.0))
 			out.append_array([q[0], q[1], q[2], q[0], q[2], q[3]])
 	return out
 
@@ -536,8 +556,8 @@ func _dress() -> void:
 	_snow_meshes = [_show("mound", self, null, true), _show("lid_snow", lid, null, false)]
 	_cord = MeshInstance3D.new()
 	var c := CylinderMesh.new()
-	c.top_radius = 0.007
-	c.bottom_radius = 0.007
+	c.top_radius = 0.008
+	c.bottom_radius = 0.008
 	c.height = 1.0
 	c.radial_segments = 6
 	c.rings = 1
@@ -545,9 +565,26 @@ func _dress() -> void:
 	var hemp := StandardMaterial3D.new()
 	hemp.albedo_color = Color(0.30, 0.25, 0.18)
 	hemp.roughness = 1.0
-	hemp.ao_enabled = true
+	hemp.emission_enabled = true          # the lamp of the room, which is baked and does not reach things that move
+	hemp.emission = Color(0.30, 0.19, 0.08)
+	hemp.emission_energy_multiplier = 0.16
 	_cord.material_override = hemp
 	add_child(_cord)
+	# a birch toggle at its end, for a mitten
+	var toggle := MeshInstance3D.new()
+	var peg := CylinderMesh.new()
+	peg.top_radius = 0.015
+	peg.bottom_radius = 0.017
+	peg.height = 0.13
+	peg.radial_segments = 8
+	peg.rings = 1
+	toggle.mesh = peg
+	toggle.rotation.z = PI / 2
+	var birch := hemp.duplicate() as StandardMaterial3D
+	birch.albedo_color = Color(0.62, 0.54, 0.42)
+	birch.emission = Color(0.62, 0.40, 0.19)
+	toggle.material_override = birch
+	hatch_in.add_child(toggle)
 	_place_cord()
 	snow_material()
 
@@ -622,12 +659,12 @@ func _build_lid() -> void:
 	lid_body.set_meta(&"surface", &"wood")
 	var cs := CollisionShape3D.new()
 	var s := BoxShape3D.new()
-	s.size = Vector3(Plan.LID_HX * 2, 0.08, 2.05)
+	s.size = Vector3(Plan.LID_HX * 2, 0.08, Plan.LID_LEN)
 	cs.shape = s
-	cs.position = Vector3(Plan.LID_HX, 0.0, 1.02)
+	cs.position = Vector3(Plan.LID_HX, 0.0, Plan.LID_LEN * 0.5)
 	lid_body.add_child(cs)
 	lid.add_child(lid_body)
-	hatch_out = _handle(lid, Vector3(Plan.LID_HX * 2 - 0.14, 0.07, 1.25), 0.24, "Hatch")
+	hatch_out = _handle(lid, Vector3(Plan.LID_HX * 2 - 0.14, 0.07, Plan.LID_GRIP), 0.24, "Hatch")
 	hatch_in = _handle(self, Vector3.ZERO, 0.24, "Hatch")
 	for h: Handle in [hatch_out, hatch_in]:
 		h.break_distance = 0.7
@@ -720,8 +757,8 @@ func _build_room() -> void:
 	lamp = OmniLight3D.new()
 	lamp.position = Plan.LED
 	lamp.light_color = Color(1.0, 0.78, 0.52)
-	lamp.light_energy = 0.35
-	lamp.omni_range = 3.4
+	lamp.light_energy = 0.55
+	lamp.omni_range = 4.2
 	lamp.omni_attenuation = 1.4
 	lamp.shadow_enabled = false
 	room.add_child(lamp)
