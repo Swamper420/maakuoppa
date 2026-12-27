@@ -70,6 +70,9 @@ void fragment() {
 	// Thin needles fade out in smaller mipmaps. Keep their coverage.
 	alpha *= 1. + max(0., mip) * .28;
 
+	if (leaf < .5 && bake_mode == 0) {
+		needles.rgb = mix(needles.rgb, vec3(dot(needles.rgb, vec3(.33))), .45);
+	}
 	vec3 color = needles.rgb * mix(vec3(.74, .86, .96), vec3(1.02, .96, .84), tree.y);
 	color = mix(color * mix(1., .85, leaf), vec3(.83, .84, .85), snow);
 	ALPHA = alpha;
@@ -77,8 +80,9 @@ void fragment() {
 	ALPHA_ANTIALIASING_EDGE = .25;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(branch_color, 0));
 	NORMAL = bent;
-	AO = COLOR.r;
-	AO_LIGHT_AFFECT = .35;
+	// Overcast light comes from above: a pillow is bright on its back and grey towards its hem.
+	AO = COLOR.r * mix(1., clamp(.30 + .70 * dot(bent, up), 0., 1.) * (pillow > .01 ? .62 + .38 * smoothstep(.15, .7, pillow) : 1.), snow);
+	AO_LIGHT_AFFECT = .30;
 	melt = snow;
 	if (bake_mode == 0) {
 		ALBEDO = color;

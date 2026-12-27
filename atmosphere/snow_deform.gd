@@ -12,6 +12,9 @@ const HISTORY := 16000
 const STRIDE := 9                           # x z radius depth dx dz kind fill snow
 const CELL := 4.0
 const PER_FRAME := 48                       # marks per frame and window
+const TEXELS := 220000                      # and texels to work out again per frame and window, about 0.5 ms on a headset
+const BANDS := 16                           # new snow settles on one strip of a window per frame
+const SETTLE := 0.0012                      # m of new snow between two rounds
 const PRESS := 0
 const DIG := 1
 const PILE := 2
@@ -35,7 +38,6 @@ var _w: Array[Dictionary] = []              # {size, ext, texel, whole, center, 
 var _hist := PackedFloat32Array()
 var _n := 0
 var _cells := {}
-var _filled := 0.0
 var _any := false
 
 
@@ -73,7 +75,9 @@ func set_quality(q: int) -> void:
 			var size: int = c[i * 2]
 			var ext: float = WHOLE if i == 2 else c[i * 2 + 1]
 			_w.append({size = size, ext = ext, texel = ext / size, whole = i == 2, center = Vector2.ZERO if i == 2 else Vector2(1e6, 1e6),
-				a = RID(), b = RID(), set = RID(), res_a = Texture2DRD.new(), res_b = Texture2DRD.new() if i < 2 else null, queue = PackedInt32Array(), derive = []})
+				a = RID(), b = RID(), set = RID(), res_a = Texture2DRD.new(), res_b = Texture2DRD.new() if i < 2 else null, queue = PackedInt32Array(), derive = [], band = BANDS, bands = PackedFloat32Array(), relight = false})
+			_w[-1].bands.resize(BANDS)
+			_w[-1].bands.fill(grid.fill)
 		RenderingServer.call_on_render_thread(_create.bind(_w))
 		for i in mini(_n, HISTORY):
 			_w[2].queue.append(i)
@@ -100,11 +104,12 @@ func _push_windows(m: ShaderMaterial) -> void:
 func clear() -> void:
 	_n = 0
 	_cells.clear()
-	_filled = 0.0
 	_any = false
 	for w in _w:
 		w.queue.clear()
 		w.derive.clear()
+		w.bands.fill(grid.fill)
+		w.band = BANDS
 		_render([[w, CLEAR, Vector2i.ZERO, Vector2i(w.size, w.size), PackedFloat32Array(), 0]])
 
 
@@ -161,7 +166,8 @@ func set_moon(m: Vector4) -> void:
 	moon = m
 	if _any:
 		for i in mini(2, _w.size()):
-			_w[i].derive = [Rect2i(_first(_w[i]), Vector2i(_w[i].size, _w[i].size))]
+			_w[i].relight = true
+			_w[i].band = 0
 
 
 func _first(w: Dictionary) -> Vector2i:
@@ -175,35 +181,66 @@ func _process(_delta: float) -> void:
 	var list := []
 	for i in 2:
 		_follow(_w[i], Vector2(at.x, at.z), list)
-	if grid.fill - _filled > 0.003:
-		if _any:
-			for w in _w:
-				# the coarse map has little relief to lose: fill it less often, one stroke for all
-				if w.whole and grid.fill - w.get("filled", 0.0) < 0.012:
-					continue
-				var f: float = grid.fill - (w.get("filled", 0.0) if w.whole else _filled)
-				w.filled = grid.fill
-				var whole := Rect2i(_first(w), Vector2i(w.size, w.size))
-				list.append([w, FILL, whole.position, whole.size, PackedFloat32Array(), f])
-				if not w.whole:
-					w.derive = [whole]
-		_filled = grid.fill
+	for w in _w:
+		_settle(w, list)
 	for w in _w:
 		if not w.queue.is_empty():
 			_marks(w, list)
 	for i in 2:
-		for r: Rect2i in _w[i].derive:
+		var todo: Array = _w[i].derive
+		var area := 0
+		while not todo.is_empty() and area < TEXELS:
+			var r: Rect2i = todo.pop_front()
+			area += r.get_area()
 			list.append([_w[i], DERIVE, r.position, r.size, PackedFloat32Array(), 0])
-		_w[i].derive.clear()
 	if not list.is_empty():
 		_render(list)
+
+
+## New snow, strip by strip, so that no single frame pays for a whole window.
+func _settle(w: Dictionary, list: Array) -> void:
+	var step := SETTLE * (6.0 if w.whole else 1.0)          # the coarse map has little relief to lose
+	if w.band >= BANDS:
+		if not _any or grid.fill - w.bands[BANDS - 1] < step:
+			return
+		w.band = 0
+	while w.band < BANDS:
+		var b: int = w.band
+		w.band += 1
+		var first := _first(w)
+		var r := Rect2i(first + Vector2i(0, b * w.size / BANDS), Vector2i(w.size, w.size / BANDS))
+		var f: float = grid.fill - w.bands[b]
+		if not w.whole and not _marked(Rect2(Vector2(r.position) * w.texel, Vector2(r.size) * w.texel).grow(0.5)):
+			w.bands[b] = grid.fill
+			continue                                            # nothing here to fill
+		w.bands[b] = grid.fill
+		if f > 0.0:
+			list.append([w, FILL, r.position, r.size, PackedFloat32Array(), f])
+		if not w.whole and (f > 0.0 or w.relight):
+			w.derive.append(r)
+		if b == BANDS - 1:
+			w.relight = false
+		return
+	w.relight = false
+
+
+func _marked(r: Rect2) -> bool:
+	for cz in range(floori(r.position.y / CELL), floori(r.end.y / CELL) + 1):
+		for cx in range(floori(r.position.x / CELL), floori(r.end.x / CELL) + 1):
+			if _cells.has(Vector2i(cx, cz)):
+				return true
+	return false
 
 
 func _marks(w: Dictionary, list: Array) -> void:
 	var q: PackedInt32Array = w.queue
 	var n := mini(q.size(), PER_FRAME)
 	var now: float = grid.fill
+	var area := 0
 	for k in n:
+		if area > TEXELS:
+			n = k
+			break
 		var i := q[k]
 		var o := i * STRIDE
 		var x := _hist[o]
@@ -236,7 +273,9 @@ func _marks(w: Dictionary, list: Array) -> void:
 		if kind == DIG:
 			for s: int in [4, 2, 1]:
 				list.append([w, SLUMP, first, size, PackedFloat32Array(), s])
-		_dirty(w, Rect2i(first, size).grow(ceili(0.45 / w.texel)))
+		var r2 := Rect2i(first, size).grow(ceili(0.45 / w.texel))
+		area += r2.get_area()
+		_dirty(w, r2)
 	w.queue = q.slice(n)
 
 

@@ -156,6 +156,8 @@ func _setup() -> void:
 		"log": _log(6.0); _walker(9.0); await _run(1.4)
 		"fall", "rise", "wreck":
 			_walker(4.0); await _run(2.0)
+			off = Vector3(3.6, 1.5, -1.9); look = Vector3(0, 0.6, -0.7)
+			if show_ == "wreck": off = Vector3(1.6, 1.7, -2.4); look = Vector3(0, 0.1, -0.9)
 			follow = show_ != "fall"
 			_cut()
 			if show_ == "rise": await _run(24.8)

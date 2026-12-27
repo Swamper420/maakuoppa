@@ -100,6 +100,12 @@ const TABLE := {
 	&"machine/cool": [W, 0.0, 2.0, 30.0, 0, .08, 3, ""],
 	&"machine/lamp": [W, 0.0, 6.0, 90.0, 3, .04, 2, "A searchlight strikes"],
 	&"machine/salvage": [N, 0.0, 1.5, 25.0, 4, .05, 2, ""],
+	&"machine/probe": [W, 0.0, 5.0, 90.0, 4, .06, 3, "A probe is driven into the snow"],
+	&"machine/probe_hollow": [S, 0.0, 6.0, 60.0, 5, .04, 2, "A probe strikes the roof"],
+	&"machine/rotor_break": [W, 0.0, 9.0, 260.0, 5, .03, 2, "A rotor breaks"],
+	&"machine/report": [N, 0.0, 1.6, 6.0, 2, .0, 1, ""],
+	&"site/power": [W, 0.0, 10.0, 260.0, 5, .02, 1, "The yard loses power"],
+	&"site/cable": [W, 0.0, 14.0, 400.0, 5, .02, 2, "An anchor cable parts"],
 	# ---- forest
 	&"forest/crack": [W, 0.0, 22.0, 420.0, 2, .10, 2, "A trunk cracks in the frost"],
 	&"forest/branch": [W, 0.0, 3.0, 60.0, 4, .06, 2, "A branch snaps"],
@@ -117,16 +123,18 @@ const TABLE := {
 }
 
 const STEP := {&"snow": &"step/snow", &"crust": &"step/crust", &"ice": &"step/ice", &"wood": &"step/wood", &"rock": &"step/rock", &"moss": &"step/moss"}
-const BOLT := {&"snow": &"bolt/snow", &"crust": &"bolt/snow", &"moss": &"bolt/snow", &"wood": &"bolt/wood", &"rock": &"bolt/rock", &"ice": &"bolt/ice", &"metal": &"bolt/metal", &"armor": &"bolt/armor", &"cable": &"bolt/cable", &"glass": &"bolt/glass"}
-const SKILLET := {&"snow": &"skillet/snow", &"crust": &"skillet/snow", &"moss": &"skillet/snow", &"wood": &"skillet/wood", &"rock": &"skillet/rock", &"ice": &"skillet/rock", &"metal": &"skillet/metal", &"armor": &"skillet/armor", &"cable": &"skillet/armor", &"glass": &"skillet/glass"}
-const HAND := {&"snow": &"snow/pack", &"crust": &"snow/pack", &"moss": &"handle/cloth", &"wood": &"handle/wood", &"rock": &"handle/wood", &"ice": &"handle/wood", &"metal": &"handle/metal", &"armor": &"handle/metal", &"cable": &"handle/cloth", &"glass": &"handle/small"}
+const BOLT := {&"snow": &"bolt/snow", &"crust": &"bolt/snow", &"moss": &"bolt/snow", &"wood": &"bolt/wood", &"rock": &"bolt/rock", &"ice": &"bolt/ice", &"metal": &"bolt/metal", &"iron": &"bolt/metal", &"armor": &"bolt/armor", &"cable": &"bolt/cable", &"glass": &"bolt/glass"}
+const SKILLET := {&"snow": &"skillet/snow", &"crust": &"skillet/snow", &"moss": &"skillet/snow", &"wood": &"skillet/wood", &"rock": &"skillet/rock", &"ice": &"skillet/rock", &"metal": &"skillet/metal", &"iron": &"skillet/metal", &"armor": &"skillet/armor", &"cable": &"skillet/armor", &"glass": &"skillet/glass"}
+const HAND := {&"snow": &"snow/pack", &"crust": &"snow/pack", &"moss": &"handle/cloth", &"wood": &"handle/wood", &"rock": &"handle/wood", &"ice": &"handle/wood", &"metal": &"handle/metal", &"iron": &"handle/metal", &"armor": &"handle/metal", &"cable": &"handle/cloth", &"glass": &"handle/small"}
 const ITEM := {&"crossbow": &"handle/wood", &"skillet": &"skillet/grip", &"bolt": &"handle/small", &"twig": &"handle/small", &"puolukka": &"handle/small", &"sammal": &"handle/cloth", &"mushroom": &"handle/small", &"ration": &"handle/cloth",
 	&"wire": &"handle/metal", &"battery": &"handle/metal", &"hydraulic": &"handle/metal", &"optic": &"handle/metal", &"carbon": &"handle/wood", &"antenna": &"handle/metal", &"wood": &"handle/wood", &"shard": &"handle/small", &"wool": &"handle/cloth", &"lighter": &"handle/small"}
 const UI := {&"hover": &"ui/hover", &"click": &"ui/click", &"back": &"ui/back", &"slider": &"ui/slider", &"page": &"ui/page", &"write": &"ui/write"}
 
 ## Short names other modules may use with play().
 const ALIAS := {&"skillet": &"skillet/metal", &"twang": &"bow/shot", &"branch": &"forest/branch", &"hatch": &"camp/hatch_close", &"install": &"camp/install", &"page": &"ui/page", &"write": &"ui/write",
-	&"click": &"ui/click", &"back": &"ui/back", &"hover": &"ui/hover", &"slider": &"ui/slider", &"dig": &"snow/dig", &"arc": &"machine/arc", &"servo": &"machine/servo_small"}
+	&"click": &"ui/click", &"back": &"ui/back", &"hover": &"ui/hover", &"slider": &"ui/slider", &"dig": &"snow/dig", &"arc": &"machine/arc", &"servo": &"machine/servo_small",
+	&"salvage_pull": &"machine/salvage", &"machine_crash": &"machine/fall", &"servo_start": &"machine/reboot", &"probe": &"machine/probe", &"rotor_break": &"machine/rotor_break",
+	&"branch_break": &"forest/branch", &"hydraulic_burst": &"machine/burst"}
 
 
 static func files(id: StringName) -> PackedStringArray:

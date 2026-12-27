@@ -11,7 +11,7 @@ const KINDS := 8
 var rng := RandomNumberGenerator.new()
 var tool: SurfaceTool
 var bend := Vector3.ZERO        # how far the stem wanders, and its phase
-var stats: Array[String] = []
+var fine := Vector2i(5, 4)     # rows and columns of a pillow of snow
 
 
 func _initialize() -> void:
@@ -63,8 +63,8 @@ func _bough(root: Vector3, yaw: float, pitch: float, length: float, sag: float, 
 
 ## Snow that lies on a bough: a pillow that follows it, thick in the middle, gone at the rim. The shader frays the rim along the needles.
 func _pad(spine: Callable, side: Vector3, fold: float, width: float, length: float, leaf: int, used: float, light: float, thick: float) -> void:
-	const ROWS := 5
-	const COLS := 4
+	var ROWS := fine.x
+	var COLS := fine.y
 	var from := rng.randf_range(.10, .26)
 	var to := rng.randf_range(.86, .98)
 	var phase := rng.randf() * TAU
@@ -78,8 +78,8 @@ func _pad(spine: Callable, side: Vector3, fold: float, width: float, length: flo
 		var wide := width * (.40 * sin(PI * clampf(s * .84 + .13, 0, 1)) + .03) * (1 + .22 * sin(s * 9 + phase))
 		for j in COLS + 1:
 			var x := j / float(COLS) * 2 - 1
-			var arch := (1 - x * x) * sin(PI * clampf(s * .9 + .05, 0, 1))
-			var lumps := 1 + .30 * sin(s * 11 + phase + x * 2.1) + .2 * sin(x * 5 + phase * 3)
+			var arch := pow(1 - x * x, .75) * sin(PI * clampf(s * .9 + .05, 0, 1))
+			var lumps := 1 + .34 * sin(s * 10 + phase + x * 2.1) + .24 * sin(x * 5 + phase * 3 + s * 4)
 			points.append(middle + side * wide * x + Vector3.UP * (thick * length * arch * lumps * .8 - fold * wide * absf(x) * 1.55 + .0006))
 			depth.append(clampf(.2 + .8 * pow(arch, .6), 0, 1))
 	var normals: Array[Vector3] = []
@@ -192,6 +192,17 @@ func _kelo() -> ArrayMesh:
 	return _finish()
 
 
+## A juniper: a dozen dark plumes side by side, a metre tall.
+func _juniper() -> ArrayMesh:
+	_begin()
+	for i in 15:
+		var turn := i * 2.4
+		var r := .16 * sqrt(i / 14.0)
+		var tall := (1.0 - r * 2.2) * rng.randf_range(.75, 1.05)
+		_bough(Vector3(cos(turn) * r, -.03, sin(turn) * r), turn, 1.45 - r * 1.7 + rng.randf_range(-.08, .08), tall, 0, .16, rng.randf_range(-.8, .8), 7, .85, .95, .92, .05 if i % 3 == 0 else 0.0)
+	return _finish()
+
+
 func _finish() -> ArrayMesh:
 	tool.generate_tangents()
 	tool.index()
@@ -204,13 +215,16 @@ func _run() -> void:
 		if a.begins_with("--out="):
 			out = a.substr(6)
 	rng.seed = 88
-	var meshes: Array[ArrayMesh] = [
-		_spruce(.045, 112, .185, .82, .085, .36), _spruce(.19, 98, .150, .74, .085, .36), _spruce(.03, 74, .225, .95, .10, .62, 0, .62, .010),
-		_spruce(.05, 88, .125, .60, .17, .80, .42, .9), _pine(.52, 34, .165, 1.0, .0108), _pine(.30, 40, .175, .25, .0112), _birch(), _kelo(),
-	]
+	var meshes: Array[ArrayMesh] = [_spruce(.045, 104, .185, .82, .085, .36), _spruce(.19, 92, .150, .74, .085, .36)]
+	fine = Vector2i(6, 6)
+	meshes.append(_spruce(.03, 62, .225, .95, .10, .55, 0, .62, .010))
+	meshes.append(_spruce(.05, 74, .125, .60, .17, .70, .42, .9))
+	fine = Vector2i(5, 4)
+	meshes.append_array([_pine(.52, 34, .165, 1.0, .0086), _pine(.30, 40, .175, .25, .0090), _birch(), _kelo()])
 	for i in meshes.size():
 		ResourceSaver.save(meshes[i], "res://world/assets/trees/tree_%d.res" % i, ResourceSaver.FLAG_COMPRESS)
 		print("tree ", i, ": ", meshes[i].surface_get_array_index_len(0) / 3, " triangles, ", meshes[i].get_aabb())
+	ResourceSaver.save(_juniper(), "res://world/assets/trees/juniper.res", ResourceSaver.FLAG_COMPRESS)
 	# Two rows of the atlas at a time, at twice the size.
 	var sheet := SubViewport.new()
 	sheet.size = Vector2i(CELL.x * 8, CELL.y * 2) * 2

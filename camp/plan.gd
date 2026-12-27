@@ -65,3 +65,15 @@ static func hump(x: float, z: float) -> float:
 
 static func in_opening(x: float, z: float) -> bool:
 	return absf(x) < PASS_HX and z > OPEN_Z and z < LID_B.y
+
+
+## Positions from..to about `step` apart that always include `at`.
+static func cuts(from: float, to: float, step: float, at: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var stops: Array = [from] + at + [to]
+	for i in stops.size() - 1:
+		var n := maxi(1, int(ceil((stops[i + 1] - stops[i]) / step)))
+		for k in n:
+			out.append(lerpf(stops[i], stops[i + 1], k / float(n)))
+	out.append(to)
+	return out

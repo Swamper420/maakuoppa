@@ -142,7 +142,7 @@ func _tour() -> void:
 		await get_tree().create_timer(0.7 if parts.size() < 2 else 1.4).timeout
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(Game.arg("tour") + p[0] + ".png")
-		print("TOUR %s gpu %.2f draws %d" % [p[0], a.render.gpu_ms, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+		print("TOUR %s patch %s gpu %.2f draws %d" % [p[0], a.patch.visible, a.render.gpu_ms, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	get_tree().quit()
 
 
@@ -158,5 +158,105 @@ func _stereo() -> void:
 	get_tree().quit()
 
 
+## --cost[=filter] with --cam: GPU cost of each option against an interleaved baseline. Lower quartile, so other GPU users matter less.
 func _cost() -> void:
-	pass
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	Settings.put("perf/dynamic_res", false)
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.position = g(0.3, 2.6) + Vector3(0, 1.65, 0)
+	cam.rotation_degrees.x = -16.0
+	cam.make_current()
+	await get_tree().create_timer(2.0).timeout
+	var rid := get_viewport().get_viewport_rid()
+	var sample := func() -> float:
+		for i in 12:
+			await get_tree().process_frame
+		var v := PackedFloat32Array()
+		for i in 70:
+			await get_tree().process_frame
+			v.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+		v.sort()
+		return v[v.size() / 4]
+	var draws := func() -> int: return int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var plain := StandardMaterial3D.new()
+	plain.albedo_color = Color(0.8, 0.8, 0.8)
+	var tests := {
+		"no atmosphere geometry": [_mine.bind(false), _mine.bind(true)],
+		"patch plain white": [func() -> void: a.patch.material_override = plain, func() -> void: a.patch.material_override = a._patch_mat],
+		"land+patch plain white": [_plain.bind(plain), _plain.bind(null)],
+		"no patch": [func() -> void: a.deform._any = false, func() -> void: a.deform._any = true],
+	}
+	for s: Array in [["gfx/snow_deform", 0], ["gfx/snow_deform", 1], ["gfx/snow_deform", 3], ["gfx/shadows", 0], ["gfx/snowfall_density", 0.0], ["gfx/beams", false], ["gfx/glow", false], ["gfx/msaa", 0], ["gfx/msaa", 2]]:
+		var was: Variant = Settings.value(s[0])
+		tests["%s=%s" % s] = [Settings.put.bind(s[0], s[1]), Settings.put.bind(s[0], was)]
+	for k: String in tests:
+		var b0: float = await sample.call()
+		var d0: int = draws.call()
+		tests[k][0].call()
+		var x: float = await sample.call()
+		var d1: int = draws.call()
+		tests[k][1].call()
+		var b1: float = await sample.call()
+		print("COST %-26s %6.2f ms vs %5.2f / %5.2f  -> %+.2f   draws %d -> %d" % [k, x, b0, b1, x - (b0 + b1) * 0.5, d0, d1])
+	# digging without pause: the compute work shows in the time of the render thread
+	var jobs: int = a.deform.jobs
+	var idle: int = 0
+	for i in 60:
+		await get_tree().process_frame
+	idle = a.deform.jobs - jobs
+	var b: float = await sample.call()
+	var cpu := 0
+	var ms := PackedFloat32Array()
+	for i in 90:
+		var t0 := Time.get_ticks_usec()
+		if i % 9 == 0:
+			a.dig(g(0.4 + (i % 5) * 0.1, -1.6), 0.13, 0.05)
+			a.stamp(g(-0.6, -1.2 - i * 0.02), 0.15, 0.15, Vector3.FORWARD)
+		cpu += Time.get_ticks_usec() - t0
+		await get_tree().process_frame
+		ms.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+	print("COST idle dispatches %d, digging dispatches %d, dig+stamp cpu %.0f us each pair, base gpu %.2f" % [idle, a.deform.jobs - jobs - idle, cpu / 10.0, b])
+	_time_compute()
+
+
+func _mine(on: bool) -> void:
+	for n: Node3D in [a.snow, a.puffs, a.beams]:
+		n.visible = on
+	a.patch.scale = Vector3.ONE if on else Vector3.ONE * 1e-4
+
+
+func _plain(m: Material) -> void:
+	a.patch.material_override = m if m else a._patch_mat
+	var stack: Array[Node] = [Game.world]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		if n is MeshInstance3D and n.mesh and n.mesh.get_surface_count():
+			if m and (n.material_override == a.snow_material() or n.mesh.surface_get_material(0) == a.snow_material()):
+				n.set_meta("was", n.material_override)
+				n.material_override = m
+			elif m == null and n.has_meta("was"):
+				n.material_override = n.get_meta("was")
+
+
+## Real GPU time of a burst of digging, from timestamps around the dispatches.
+func _time_compute() -> void:
+	var d: Node = a.deform
+	d.set_process(false)
+	var rd := RenderingServer.get_rendering_device()
+	for n: int in [1, 10]:
+		for i in n:
+			a.dig(g(0.2 + i * 0.12, -1.4), 0.13, 0.03)
+		RenderingServer.call_on_render_thread(func() -> void: rd.capture_timestamp("dig_a"))
+		d._process(0.0)
+		RenderingServer.call_on_render_thread(func() -> void: rd.capture_timestamp("dig_b"))
+		for i in 4:
+			await get_tree().process_frame
+			var t := {}
+			for k in rd.get_captured_timestamps_count():
+				t[rd.get_captured_timestamp_name(k)] = rd.get_captured_timestamp_gpu_time(k)
+			if t.has("dig_b") and t.has("dig_a"):
+				print("COST compute for %d strokes in one frame: %.3f ms" % [n, (t.dig_b - t.dig_a) / 1e6])
+	get_tree().quit()

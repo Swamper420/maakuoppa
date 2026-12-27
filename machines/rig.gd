@@ -287,11 +287,11 @@ func _body(dt: float) -> void:
 	_base = lerpf(_base, under, 1.0 - exp(-dt * 7.0))
 	var run := smoothstep(1.9, 3.2, v)
 	var cyc := cos(phase * TAU * 2.0)      # +1 in double support
-	var hip_h := 1.012 - 0.018 * minf(v, 1.7) - 0.055 * run - 0.012 * cyc * minf(v, 1.0) + 0.030 * run * cyc - 0.42 * _crouch
+	var hip_h := 1.030 - 0.022 * minf(v, 1.7) - 0.055 * run - 0.012 * cyc * minf(v, 1.0) + 0.030 * run * cyc - 0.42 * _crouch
 	hip_h -= 0.03 * limp * (1.0 if one > 0.0 else 0.0)
-	var o: Vector3 = host.pos + yb.x * _lat + fwd * (0.03 * v - 0.05 * _crouch)
+	var o: Vector3 = host.pos + yb.x * _lat + fwd * (0.03 * v + 0.05 * run - 0.05 * _crouch)
 	o.y = _base + hip_h + _dip
-	_lean = lerpf(_lean, lean_to + 0.045 * v + 0.05 * run + 0.055 * float(host.accel) + 0.30 * _crouch + 0.05 * limp, k)
+	_lean = lerpf(_lean, lean_to + 0.055 * v + 0.17 * run + 0.055 * float(host.accel) + 0.30 * _crouch + 0.05 * limp, k)
 	_roll = lerpf(_roll, -one * 0.045 - 0.05 * limp * maxf(one, 0.0), 1.0 - exp(-dt * 9.0))
 	var twist := sin(phase * TAU + 0.35) * minf(v * 0.10, 0.2)
 	var pb := yb * Basis(Vector3.UP, twist) * Basis(Vector3.BACK, _roll) * Basis(Vector3.RIGHT, -_lean * 0.45)
@@ -377,7 +377,7 @@ func _arms(dt: float, v: float, run: float) -> void:
 		var sw := ph * side * (0.10 * minf(v, 1.7) + 0.12 * run)
 		var r: float = _raise[i]
 		var bend := 0.10 + 0.30 * run + 0.10 * alertness
-		var local := B.SHOULDER * Vector3(side, 1, 1) + Vector3(side * 0.045, -0.585 + bend * 0.42, -bend * 0.62 - sw)
+		var local := B.SHOULDER * Vector3(side, 1, 1) + Vector3(side * 0.020, -0.585 + bend * 0.42, -bend * 0.62 - sw)
 		var up := B.SHOULDER * Vector3(side, 1, 1) + Vector3(-side * 0.05, -0.26, -0.44)
 		local = local.lerp(up, r)
 		var wb := che.basis * Basis(Vector3.RIGHT, lerpf(bend * 1.1 + sw * 0.9, 1.45, r))
@@ -453,7 +453,7 @@ func _solve(dt: float) -> void:
 	bone[B.OPTIC] = hea
 	bone[B.BATTERY] = che
 	bone[B.PLATE] = che
-	bone[B.SPIN] = Transform3D(hea.basis * Basis(Vector3.UP, spin), hea * Vector3(0, 0.27, 0))
+	bone[B.SPIN] = Transform3D(hea.basis * Basis(Vector3.UP, spin), hea * B.DOME)
 	bone[B.ANTENNA] = Transform3D(cb * Basis(Vector3.RIGHT, clampf(_dip_v * 0.05, -0.12, 0.12)), che * Vector3(-0.135, 0.40, 0.135))
 	bone[B.DOOR] = Transform3D(cb * Basis(Vector3.UP, 1.9 * door), che * Vector3(0.075, 0.21, 0.168))
 	if detail > 1:
@@ -730,7 +730,7 @@ func _rise(dt: float) -> void:
 	var shake := sin(_t * 61.0) * 0.006 * (1.0 - c) * (a + 0.2)
 	var kneel_all := Transform3D(yb * Basis(Vector3.RIGHT, -1.12), o + yb * Vector3(0.0, 0.50, 0.10))
 	var kneel_one := Transform3D(yb * Basis(Vector3.RIGHT, -0.62), o + yb * Vector3(-0.03, 0.60, 0.06))
-	var stood := Transform3D(yb * Basis(Vector3.RIGHT, -0.03), o + yb * Vector3(0, 0.99, 0))
+	var stood := Transform3D(yb * Basis(Vector3.RIGHT, -0.03), o + yb * Vector3(0, 1.02, 0))
 	pel = _key.pel.interpolate_with(kneel_all, a).interpolate_with(kneel_one, b).interpolate_with(stood, c)
 	pel.origin.x += shake
 	var cb := pel.basis * Basis(Vector3.RIGHT, lerpf(0.0, 0.18, a) * (1.0 - c))
@@ -777,4 +777,4 @@ func umbilical() -> Vector3:
 
 
 func dome() -> Vector3:
-	return hea * Vector3(0, 0.27, 0)
+	return hea * B.DOME

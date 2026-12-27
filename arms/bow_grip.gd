@@ -21,7 +21,7 @@ func grab_distance(palm: Vector3, i: int) -> float:
 		var n: Vector3 = bow.nock_point()
 		# fingers hook the string near its middle
 		return maxf(p.distance_to(Vector3(clampf(p.x, -0.07, 0.07), n.y, n.z)) - 0.075, 0.0)
-	return maxf(p.distance_to(Vector3(0, 0.005, clampf(p.z, -0.43, -0.16))) - reach, 0.0)
+	return maxf(p.distance_to(Vector3(0, 0.030, clampf(p.z, -0.43, -0.16))) - reach, 0.0)
 
 
 func grabbed(i: int) -> void:

@@ -12,15 +12,15 @@ const REACH := [20.0, 24.0, 34.0, 46.0]
 const SHADES := [0, 70, 130, 200]         # shadow cards by gfx/shadows
 ## Crown per kind: radius as a share of girth, bare part of the trunk, how much of the view it takes.
 const CROWN := [.185, .150, .215, .125, .150, .165, .150, .10]
-const BARE := [.03, .19, .01, .05, .52, .34, .30, .30]
+const BARE := [.03, .19, .01, .05, .46, .26, .22, .26]
 const DENSE := [.80, .72, .80, .80, .42, .45, .22, .10]
 
 ## Mesh, row in the atlas of views, and half width of the card at the top, the middle and the root as a share of the baked cell.
 const LOOKS := [
-	[0, 0, Vector3(.16, .56, .74)], [1, 1, Vector3(.16, .54, .65)], [2, 2, Vector3(.14, .59, .90)], [0, 0, Vector3(.16, .56, .74)],
-	[1, 1, Vector3(.16, .54, .65)], [1, 1, Vector3(.16, .54, .65)], [3, 3, Vector3(.30, .92, 1.0)], [3, 3, Vector3(.30, .92, 1.0)],
+	[0, 0, Vector3(.10, .46, .70)], [1, 1, Vector3(.10, .50, .66)], [2, 2, Vector3(.10, .48, .90)], [3, 3, Vector3(.14, .38, .42)],
+	[4, 4, Vector3(.66, .80, .08)], [5, 5, Vector3(.22, .88, .08)], [6, 6, Vector3(.16, 1.0, .88)], [7, 7, Vector3(.08, .46, .10)],
 ]
-const ROWS := 4
+const ROWS := 8
 
 const TREE := preload("shaders/tree.gdshader")
 const TREE_FAR := preload("shaders/tree_far.gdshader")

@@ -99,6 +99,7 @@ func draw(i: int, it: Item) -> bool:
 # ---------------------------------------------------------------- frame
 func update(delta: float) -> void:
 	carry.clean()
+	for x in h: x.palm = x.palm * player.feel.tremor(x.i)
 	# the hand that holds the item first, then the one that works on it
 	var first := 0 if h[0].obj is Item and not (h[1].obj is Item) else 1
 	if h[first].obj == null: first = 1 - first
@@ -168,7 +169,7 @@ func twig_in(i := -1) -> bool:
 		if it == null: return false
 		carry.take(it)
 	carry.mouth = it
-	it.stowed = true; it.freeze = true; it.collision_layer = 0; it.visible = true
+	it.stowed = true; it.freeze = true; it.collision_layer = 0; it.visible = false      # Veil draws it in the mouth
 	_twig()
 	return true
 
@@ -182,7 +183,7 @@ func twig_out(i := -1) -> void:
 
 
 func _twig() -> void:
-	carry.mouth.global_transform = player.head() * Transform3D(Basis(Vector3.RIGHT, 0.42) * Basis(Vector3.UP, 0.12), Vector3(0.012, -0.088, -0.150))
+	carry.mouth.global_transform = player.head() * Transform3D(Basis.IDENTITY, Vector3(0.012, -0.085, -0.13))
 
 
 func drop_all() -> void:

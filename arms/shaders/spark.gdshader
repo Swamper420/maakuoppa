@@ -1,14 +1,14 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
-// Steel sparks: streaks along their own ballistic path. COLOR = direction (xy, z up along the normal), a = speed. UV = side, along.
+// Steel sparks: streaks along their own ballistic path. COLOR = direction (xy, z up along the normal), UV2.x speed. UV = side, along.
 uniform float t = 0.0;
 uniform float strength = 1.0;
 varying float heat;
 
 void vertex() {
 	vec3 d = COLOR.rgb * 2.0 - 1.0;
-	float v = 2.0 + 9.0 * COLOR.a;
-	float life = 0.10 + 0.32 * fract(COLOR.a * 7.3 + COLOR.r * 3.1);
+	float v = 2.0 + 9.0 * UV2.x;
+	float life = 0.10 + 0.32 * fract(UV2.x * 7.3 + COLOR.r * 3.1);
 	mat3 m = mat3(MODEL_MATRIX);
 	float now = max(t - (1.0 - UV.y) * 0.018, 0.0);
 	vec3 fall = transpose(m) * vec3(0.0, -4.9, 0.0) * now * now;

@@ -23,7 +23,9 @@ const SHOULDER := Vector3(0.245, 0.355, 0.0)   # in the chest's frame
 const UARM := 0.30
 const FARM := 0.31
 const WAIST_UP := 0.11                          # pelvis to chest origin
-const NECK_UP := 0.455                          # chest origin to head origin
+const NECK_UP := 0.505                          # chest origin to head origin
+const DOME := Vector3(0, 0.210, 0.0)               # middle of the lidar, in the head's frame
+const OPTIC_X := 0.074                          # the sensors sit wide apart: a long base line for depth
 const TOE := Vector3(0, -0.085, -0.115)         # in the foot's frame
 const UMB_REST := Vector3(0.115, 0.575, 0.165)  # middle of the bundle, behind the right knee
 
@@ -44,7 +46,7 @@ static func _rest() -> PackedVector3Array:
 	r[PELVIS] = Vector3(0, HIP_Y, 0)
 	r[CHEST] = Vector3(0, HIP_Y + WAIST_UP, 0)
 	r[HEAD] = r[CHEST] + Vector3(0, NECK_UP, 0)
-	r[SPIN] = r[HEAD] + Vector3(0, 0.27, 0.0)
+	r[SPIN] = r[HEAD] + DOME
 	r[ANTENNA] = r[CHEST] + Vector3(-0.135, 0.40, 0.135)
 	r[DOOR] = r[CHEST] + Vector3(0.075, 0.21, 0.168)
 	r[DENT] = r[HEAD]

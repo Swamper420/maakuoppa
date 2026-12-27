@@ -15,7 +15,7 @@ func _ready() -> void:
 			var col := i % 4; var row := i / 4
 			h.position = Vector3((col - 1.5) * 0.46 + (sd - 0.5) * 0.21, (0.5 - row) * 0.36, 0) if names.size() > 1 else Vector3((sd - 0.5) * 0.2, -0.02, 0)
 			h.rotation = Vector3(1.25, 0, 0)
-			if back: h.rotation = Vector3(-1.9, 0, PI)
+			if back: h.basis = Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, 1.25)
 	for k: String in ["wet", "ice", "snow"]: Hand.material("mitten").set_shader_parameter(k, float(Game.arg(k, "0")))
 	Hand.material("skin").set_shader_parameter("snow", float(Game.arg("snow", "0")))
 	var c := Camera3D.new(); c.position = Vector3(0, 0, 1.15 if names.size() > 1 else 0.36); c.fov = 45; c.near = 0.02; add_child(c); c.make_current()

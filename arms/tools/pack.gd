@@ -1,7 +1,7 @@
 extends SceneTree
 ## Raw meshes from tools/*.py -> arms/assets/models/*.res, with occlusion baked by ray casting.
 ## godot --headless --script <this file> -- --raw=DIR [--only=name]
-const PROD := Vector3(0, 0.0365, -0.525)
+const PROD := Vector3(0, 0.0625, -0.525)
 const RAYS := 40
 var dirs: PackedVector3Array = []
 

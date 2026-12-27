@@ -282,7 +282,8 @@ func _strike(hit: Dictionary) -> bool:
 		else:
 			set_process(false)
 			if surface in [&"snow", &"crust"]:
-				Game.ask(Game.atmosphere, &"stamp", [at, 0.035, 0.05, dir])
+				# a narrow hole, longer the flatter it came in, and a jet of powder back out of it
+				mark_snow(at, 0.035, 0.06, dir, (normal * 0.8 - dir * 0.35).normalized() * speed * 0.07, clampf(speed / 90.0, 0.1, 0.6))
 	else:
 		# glances off: keeps what the angle leaves it, and tumbles
 		var out := dir.bounce(normal).lerp(normal, 0.15).normalized()

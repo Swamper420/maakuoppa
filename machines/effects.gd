@@ -166,6 +166,9 @@ func sparks(at: Vector3, dir: Vector3, amount: float) -> void:
 
 
 func smoke(unit: Node3D, seconds: float) -> void:
+	if Game.atmosphere and Game.atmosphere.has_method("steam"):
+		Game.atmosphere.steam(unit, Vector3.UP, seconds, true)
+		return
 	var p := _take(&"smoke")
 	_put(p, unit.pos + Vector3(0, 0.25, 0), Vector3.UP)
 	p.restart()

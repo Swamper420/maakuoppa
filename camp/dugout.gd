@@ -3,6 +3,10 @@ extends Node3D
 ## Lives in the frame of site "dugout".
 
 const Plan := preload("res://camp/plan.gd")
+const SURFACE_COLOR := preload("res://camp/assets/color.jpg")
+const SURFACE_DETAIL := preload("res://camp/assets/detail.jpg")
+const BRANCH := preload("res://camp/assets/branch.png")
+const BAKE := "res://camp/bake/"
 
 signal bunk_used(hand: int)
 signal notebook_used(hand: int)
@@ -43,6 +47,9 @@ var _creak := 0.0
 var _bunk_pull := Vector3.ZERO
 var _mats: Array[ShaderMaterial] = []
 var _shown := true
+var _openings := Vector2(-1, -1)
+var inside_mat: ShaderMaterial
+var _cord: MeshInstance3D
 
 
 func _ready() -> void:
@@ -50,6 +57,7 @@ func _ready() -> void:
 	_build_lid()
 	_build_shutter()
 	_build_room()
+	_dress()
 	Events.machine_step.connect(_on_machine_step)
 
 
@@ -83,8 +91,11 @@ func _process(delta: float) -> void:
 			_shown = near
 			room.visible = near
 	if _shown:
-		for m in _mats:
-			m.set_shader_parameter("openings", Vector2(shutter_open, clampf(hatch_open * 1.3, 0.0, 1.0)))
+		var o := Vector2(shutter_open, clampf(hatch_open * 1.3, 0.0, 1.0))
+		if o != _openings:
+			_openings = o
+			for m in _mats:
+				m.set_shader_parameter("openings", o)
 
 
 func _drive_lid(delta: float) -> void:
@@ -184,6 +195,11 @@ func _place_cord() -> void:
 	var edge := to_local(lid.global_transform * Vector3(Plan.LID_HX * 2 - 0.2, -0.06, 0.55)) if is_inside_tree() else Vector3.ZERO
 	var k := smoothstep(0.5, 1.3, _lid_angle)
 	hatch_in.position = (edge + Vector3(0, -0.05, 0)).lerp(Vector3(-0.42, -0.30, 2.62), k)
+	if _cord:
+		var way := hatch_in.position - edge
+		var y := way.normalized()
+		var x := y.cross(Vector3.BACK).normalized()
+		_cord.transform = Transform3D(Basis(x, way, x.cross(y)), edge + way * 0.5)
 
 
 func press_hatch(_hand := -1, quiet := false) -> void:
@@ -297,15 +313,13 @@ func _on_machine_step(_machine: Node3D, pos: Vector3, weight: float) -> void:
 func sift(pos: Vector3, amount: float) -> void:
 	var l := to_local(pos)
 	l.y = Plan.ceiling(l.z)
-	Game.ask(Game.atmosphere, &"sift", [to_global(l), amount])
-	if has_node(^"Sift"):
-		get_node(^"Sift").call(&"fall", l, amount)
+	Game.ask(Game.atmosphere, &"sift", [to_global(l), 0.5 + amount * 2.2])
 
 
 func _snow_off(amount: float) -> void:
-	Game.ask(Game.atmosphere, &"puff", [lid.global_transform * Vector3(0.6, 0.15, 1.0), amount])
-	if has_node(^"Sift"):
-		get_node(^"Sift").call(&"slide", to_local(lid.global_transform * Vector3(0.7, 0.12, 1.0)), amount)
+	var down := (lid.global_basis * Vector3(1, -0.4 * _lid_angle, 0)).normalized()
+	for z: float in [0.5, 1.4]:
+		Game.ask(Game.atmosphere, &"powder", [lid.global_transform * Vector3(0.9, 0.12, z), down, amount])
 
 
 # ------------------------------------------------------------------ building
@@ -380,8 +394,8 @@ func _collision() -> void:
 static func mound_faces(step: float) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	var e := Plan.EDGE.grow(0.45)
-	var xs := _cuts(e.position.x, e.end.x, step, [-Plan.PASS_HX, Plan.PASS_HX])
-	var zs := _cuts(e.position.y, e.end.y, step, [-1.72, Plan.OPEN_Z, Plan.LID_B.y])
+	var xs := Plan.cuts(e.position.x, e.end.x, step, [-Plan.PASS_HX, Plan.PASS_HX])
+	var zs := Plan.cuts(e.position.y, e.end.y, step, [-1.72, Plan.OPEN_Z, Plan.LID_B.y])
 	for i in xs.size() - 1:
 		for j in zs.size() - 1:
 			if Plan.in_opening((xs[i] + xs[i + 1]) * 0.5, (zs[j] + zs[j + 1]) * 0.5):
@@ -395,15 +409,83 @@ static func mound_faces(step: float) -> PackedVector3Array:
 	return out
 
 
-static func _cuts(from: float, to: float, step: float, at: Array) -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	var stops: Array = [from] + at + [to]
-	for i in stops.size() - 1:
-		var n := maxi(1, int(ceil((stops[i + 1] - stops[i]) / step)))
-		for k in n:
-			out.append(lerpf(stops[i], stops[i + 1], k / float(n)))
-	out.append(to)
-	return out
+## The baked meshes and their materials.
+func _dress() -> void:
+	inside_mat = _material("dugout")
+	var leaf := ShaderMaterial.new()
+	leaf.shader = load("res://camp/shaders/dugout_leaf.gdshader")
+	leaf.set_shader_parameter("branch", BRANCH)
+	_mats = [inside_mat, leaf]
+	var outside := outside_material()
+	var twigs := ShaderMaterial.new()
+	twigs.shader = load("res://camp/shaders/outside_leaf.gdshader")
+	twigs.set_shader_parameter("branch", BRANCH)
+	_show("room", room, inside_mat, false)
+	_show("leaf", room, leaf, false)
+	_show("stash", room, inside_mat, false)
+	_show("shutter", shutter, inside_mat, false)
+	_show("lid", lid, outside, true)
+	_show("lid_leaf", lid, twigs, false)
+	_show("outside", self, outside, false)
+	_show("outside_leaf", self, twigs, true)
+	_snow_meshes = [_show("mound", self, null, true), _show("lid_snow", lid, null, false)]
+	_cord = MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.007
+	c.bottom_radius = 0.007
+	c.height = 1.0
+	c.radial_segments = 6
+	c.rings = 1
+	_cord.mesh = c
+	var hemp := StandardMaterial3D.new()
+	hemp.albedo_color = Color(0.30, 0.25, 0.18)
+	hemp.roughness = 1.0
+	hemp.ao_enabled = true
+	_cord.material_override = hemp
+	add_child(_cord)
+	_place_cord()
+	snow_material()
+
+
+var _snow_meshes: Array = []
+
+## The snow on the mound is the snow of the land, when Atmosphere is there to make it.
+func snow_material() -> void:
+	var m: Variant = Game.ask(Game.atmosphere, &"snow_material", [], null)
+	if m == null:
+		var plain := StandardMaterial3D.new()
+		plain.albedo_color = Color(0.80, 0.83, 0.88)
+		plain.roughness = 0.95
+		m = plain
+	for mi: MeshInstance3D in _snow_meshes:
+		if mi:
+			mi.material_override = m
+
+
+static func _material(shader: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://camp/shaders/%s.gdshader" % shader)
+	m.set_shader_parameter("surface_color", SURFACE_COLOR)
+	m.set_shader_parameter("surface_detail", SURFACE_DETAIL)
+	return m
+
+
+static var _outside: ShaderMaterial
+
+static func outside_material() -> ShaderMaterial:
+	if _outside == null:
+		_outside = _material("outside")
+	return _outside
+
+
+func _show(id: String, parent: Node3D, mat: Material, shadow: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = id.to_pascal_case()
+	mi.mesh = load(BAKE + id + ".res")
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
 
 
 func _handle(parent: Node3D, at: Vector3, reach_: float, text: String) -> Handle:

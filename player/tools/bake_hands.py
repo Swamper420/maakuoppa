@@ -56,6 +56,10 @@ def back(P):
 def bag(P):
     d = np.full(len(P), 9., F)
     for f in FING[1:4]: d = smin(d, digit(P, f), .020)
+    for a, b in (('Middle', 'Ring'), ('Ring', 'Little')):        # no fingers show: the wool spans them
+        A, B = CH[a], CH[b]; r = [(R[a][i]+R[b][i])*.5-.0008 for i in range(4)]; tip = [(c[3]-c[2])/np.linalg.norm(c[3]-c[2])*.002 for c in (A, B)]
+        for i in range(4): d = smin(d, capsule(P, A[i]+tip[0]*(i == 3), B[i]+tip[1]*(i == 3), r[i]), .010)
+        for i in range(3): d = smin(d, capsule(P, (A[i]+B[i])/2, (A[i+1]+B[i+1])/2, r[i], r[i+1]), .010)
     return d
 def folds(P): return fbm(P, (52, 52, 30), 2)*.0030+fbm(P, (120, 120, 90), 2, 4.)*.0010
 def mitten(P):

@@ -60,12 +60,12 @@ var _pose_ms := 0
 
 func build(owner_module: Node) -> void:
 	arms = owner_module
-	make(&"crossbow", Vector3(0.05, 0.06, 0.76), Vector3(0, 0.03, -0.17))
+	make(&"crossbow", Vector3(0.05, 0.06, 0.76), Vector3(0, 0.056, -0.17))
 	var prod := CollisionShape3D.new()
 	var b := BoxShape3D.new()
 	b.size = Vector3(0.86, 0.045, 0.05)
 	prod.shape = b
-	prod.position = Vector3(0, 0.035, -0.49)
+	prod.position = Vector3(0, 0.061, -0.49)
 	add_child(prod)
 	_mat = Models.bow_material()
 	model.material_override = _mat
@@ -83,7 +83,7 @@ func build(owner_module: Node) -> void:
 	flat = Vector3.UP
 	fore = BowGrip.new()
 	fore.name = "ForeEnd"
-	fore.position = Vector3(0, -0.01, -0.28)
+	fore.position = Vector3(0, 0.03, -0.28)
 	string = BowGrip.new()
 	string.name = "String"
 	string.is_string = true
@@ -187,7 +187,7 @@ func fore_palm(i: int) -> Transform3D:
 	var y := Vector3(0.0, -1, 0)
 	y = (y - f * y.dot(f)).normalized()
 	var z := -f
-	return _side(i, Transform3D(Basis(y.cross(z), y, z), Vector3(0.012, -0.020, -0.28)))
+	return _side(i, Transform3D(Basis(y.cross(z), y, z), Vector3(0.012, 0.030, -0.28)))
 
 
 ## Palm over the stock, fingers hooked in front of the string on both sides of the groove.
@@ -538,7 +538,7 @@ func _run_sight(delta: float) -> void:
 	var on := hand >= 0 and sight_charge > 0.0
 	if on:
 		var eye: Variant = Game.ask(Game.player, &"head_position", [], global_position)
-		var near: bool = (eye as Vector3).distance_to(global_transform * Vector3(0, 0.13, 0.0)) < 0.45
+		var near: bool = (eye as Vector3).distance_to(global_transform * Vector3(0, 0.16, 0.05)) < 0.45
 		on = near
 		if near:
 			sight_charge = maxf(sight_charge - delta / 480.0, 0.0)
@@ -585,7 +585,7 @@ func _strain(x: float, delta: float) -> void:
 	_haptic_t += delta
 	if _strain_t > 1.0 / 15.0:
 		_strain_t = 0.0
-		Events.bow_strain.emit(minf(x, 1.1), global_transform * Vector3(0, 0.04, -0.5))
+		Events.bow_strain.emit(minf(x, 1.1), global_transform * Vector3(0, 0.06, -0.5))
 	if _haptic_t > 0.03:
 		_haptic_t = 0.0
 		var f := x * x * 0.55 * minf(pull_weight(), 1.3)
@@ -755,7 +755,7 @@ func _aim_pose() -> Transform3D:
 	return Transform3D(b2, Vector3(0, -0.0035, -0.80) - b2 * Vector3(0, Geo.AXIS_Y, -0.555))
 
 
-const SIGHT := Vector3(0, 0.134, -0.015)       # middle of the sight's lens
+const SIGHT := Vector3(0, 0.160, -0.015)       # middle of the sight's lens
 
 
 func _work_hand(o: int, bow: Transform3D) -> Transform3D:
@@ -763,7 +763,7 @@ func _work_hand(o: int, bow: Transform3D) -> Transform3D:
 	var under := fore_palm(o)
 	if _work_kind == &"mend":
 		var c := sin(_work_p * 5.0)
-		return _side(o, Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(0.10, 0.08 + 0.03 * c, -0.47 + 0.03 * cos(_work_p * 5.0))))
+		return _side(o, Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(0.10, 0.11 + 0.03 * c, -0.47 + 0.03 * cos(_work_p * 5.0))))
 	if _work_p < _work_span:
 		return under.interpolate_with(hook, smoothstep(0.0, 0.10, _work_p / _work_span))
 	var k := (_work_p - _work_span) / LOAD

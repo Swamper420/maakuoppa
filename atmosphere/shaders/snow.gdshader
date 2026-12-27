@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode world_vertex_coords, depth_draw_opaque, cull_back;
+render_mode world_vertex_coords, depth_draw_opaque, cull_back, ambient_light_disabled;
 // The ground. Vertex COLOR: r snow depth / 1.4, g forest-floor litter, b lost sky, a wind crust (0.5) .. bare ice (1).
 // atmosphere.gd inserts #defines after the first line: DEFORM, PATCH (the fine mesh around the player), PIT (cut the dugout out of it)
 #include "res://atmosphere/lidar.gdshaderinc"
@@ -26,6 +26,10 @@ uniform vec4 pit = vec4(1.0, 1.0, 0.0, 0.0);             // dugout, min.xz max.x
 uniform vec3 eye = vec3(0.0);                            // head, for the rings of the patch
 
 uniform vec3 moon_dir = vec3(0.0, 1.0, 0.0);
+uniform vec3 amb_up = vec3(0.1);         // light of the sky, look.gd
+uniform vec3 amb_low = vec3(0.05);
+uniform vec3 amb_moon = vec3(0.02);      // the brighter side of the clouds
+uniform vec3 sky_low = vec3(0.03);
 uniform float sparkle = 1.0;
 uniform vec4 spin = vec4(1.0, 0.0, 0.0, 0.0);            // blowing powder: wind dir.xz, scroll m, strength
 
@@ -168,13 +172,13 @@ void fragment() {
 	float mm = smoothstep(0.35, 0.65, mac.b);
 	vec2 slope = mix(f1.rg * 2.0 - 1.0, (f2.rg * 2.0 - 1.0) * R1, mm);
 	vec2 hc = mix(f1.ba, f2.ba, mm);
-	float grain = 1.0 - smoothstep(0.0015, 0.006, fp);
+	float grain = 1.0 - smoothstep(0.0007, 0.0032, fp);
 	if (grain > 0.0) {
 		vec4 g = texture(detail, vec3(R2 * u / 0.41, 0.0));
-		slope += ((g.rg * 2.0 - 1.0) * R2) * 0.8 * grain;
+		slope += ((g.rg * 2.0 - 1.0) * R2) * 0.5 * grain;
 		hc = mix(hc, g.ba, 0.35 * grain);
 	}
-	slope *= 0.85;
+	slope *= mix(0.74, 0.5, smoothstep(0.002, 0.008, fp));       // softer where single grains can no longer be seen
 	// scallops and hard edges where the wind has been
 	if (crust > 0.01) {
 		vec4 c1 = texture(detail, vec3(u / 2.2, 1.0)), c2 = texture(detail, vec3(R2 * u / 3.1 + 0.17, 1.0));
@@ -263,8 +267,6 @@ void fragment() {
 
 	slope = slope * (1.0 - 0.4 * steep) + ds * (1.0 - showing * 0.6);
 	vec3 N = normalize(vec3(Ng.x + slope.x * Ng.y, Ng.y, Ng.z + slope.y * Ng.y));
-	// a clouded sky is brighter around the moon than the filtered ambient light knows: without it shade has no relief
-	alb *= clamp(1.0 + (dot(N, moon_dir) - dot(Ng, moon_dir)) * 0.55, 0.62, 1.12);
 	alb = mix(alb, alb * vec3(0.90, 0.95, 1.0), dug * snowness * (1.0 - sky));        // light that has been through snow
 
 	lit = vec3(moon, snowness, 0.0);
@@ -289,8 +291,16 @@ void fragment() {
 	SPECULAR = spec;
 	METALLIC = 0.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
-	AO = open * cav * mix(1.0, sky, 0.92);
-	EMISSION = lidar_glow(wpos, N) * (0.35 + 0.65 * alb);
+	// light of the sky, with the moon's side of the clouds brighter: without it shade would have no relief
+	float occ = open * cav * mix(1.0, sky, 0.92);
+	float side = max(dot(N, moon_dir) + 0.25, 0.0) / 1.25;
+	vec3 amb = mix(amb_low, amb_up, smoothstep(-0.2, 1.0, N.y)) + amb_moon * side * side * (0.4 + 0.6 * sky);
+	EMISSION = alb * amb * occ + lidar_glow(wpos, N) * (0.35 + 0.65 * alb);
+	if (rough < 0.55) {                                    // ice mirrors the sky
+		vec3 Ve = v2w * VIEW, R = reflect(-Ve, N);
+		float f = 0.02 + 0.98 * pow(1.0 - clamp(dot(N, Ve), 0.0, 1.0), 5.0);
+		EMISSION += mix(sky_low, amb_up * 0.8, smoothstep(0.0, 0.7, R.y)) * f * (1.0 - smoothstep(0.15, 0.55, rough)) * open;
+	}
 }
 
 void light() {

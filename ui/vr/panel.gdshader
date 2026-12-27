@@ -4,7 +4,7 @@ shader_type spatial;
 // pass in front of it but a branch behind them never covers the text.
 render_mode unshaded, blend_premul_alpha, cull_disabled, shadows_disabled, fog_disabled, depth_draw_never;
 uniform sampler2D tex : filter_linear, repeat_disable;
-uniform float gain = 0.8;
+uniform float gain = 0.6;        // paper lands at 0.39 linear: snow in moonlight, not a lamp (docs, Light levels)
 uniform float fade = 1.0;
 uniform float reach = 0.55;
 

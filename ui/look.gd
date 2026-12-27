@@ -86,7 +86,7 @@ static func theme() -> Theme:
 	t.set_color("font_color", "Label", INK)
 	t.set_constant("line_spacing", "Label", roundi(5 * text_scale))
 	for v: Array in [["Title", "title", 64, INK], ["Head", "head", 32, INK], ["Sub", "strong", 22, INK], ["Group", "strong", 18, GREY], ["Small", "text", 18, GREY],
-			["Red", "strong", 22, RED], ["Italic", "italic", 22, INK], ["Machine", "machine", 21, INK], ["MachineHead", "machine", 28, INK], ["Hand", "hand", 30, PENCIL],
+			["Read", "text", 19, INK], ["ReadStrong", "strong", 19, INK], ["Red", "strong", 19, RED], ["Italic", "italic", 22, INK], ["Machine", "machine", 21, INK], ["MachineHead", "machine", 28, INK], ["Hand", "hand", 30, PENCIL],
 			["Chalk", "text", 22, CHALK], ["ChalkSmall", "text", 18, CHALK_DIM], ["ChalkHead", "head", 32, CHALK], ["ChalkTitle", "title", 66, CHALK]]:
 		t.set_type_variation(v[0], "Label")
 		t.set_font("font", v[0], font(v[1]))

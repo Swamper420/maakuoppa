@@ -126,7 +126,7 @@ def main(out):
     on_ridge = np.exp(-(esker / 24) ** 2)
     density *= 1 - .38 * on_ridge
     density = np.where(cut < 1, .0016, density * smooth(1.0, 1.08, cut) + .0016 * (1 - smooth(1.0, 1.08, cut)))
-    density = np.where(bog < 1.02, .0105 * np.clip(1 + small, .2, 2), density)
+    density = np.where(bog < 1.02, .016 * np.clip(1 + small + .5 * thick, .1, 2.6), density)
     density *= smooth(1.02, 1.10, lake) * (1 + .7 * np.exp(-((lake - 1.14) / .08) ** 2))
     density *= smooth(3.2, 5.5, road)
     dug = SITES["dugout"]
@@ -193,7 +193,7 @@ def main(out):
         room = {0: 2.6, 1: 2.0, 2: 1.0, 3: 2.1, 4: 2.3, 5: 1.7, 6: 1.6, 7: 1.8}[kind] * rng.uniform(.75, 1.2) * (.8 if thick_at[i] > .35 else 1)
         if not free(px[i], pz[i], room):
             continue
-        foot = {0: .0118, 1: .0110, 2: .0120, 3: .0118, 4: .0108, 5: .0112, 6: .0095, 7: .0120}[kind] * girth
+        foot = {0: .0118, 1: .0110, 2: .0120, 3: .0118, 4: .0086, 5: .0090, 6: .0095, 7: .0120}[kind] * girth
         trees.append((px[i], pz[i], tall, girth, kind, rng.uniform(0, 2 * np.pi), np.clip(rng.normal(.52 if kind != 3 else .92, .13), .2, 1), rng.random(), foot))
     trees = np.array(trees)
     trees = np.column_stack([trees, at(soil, trees[:, 0], trees[:, 1])])

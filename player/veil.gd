@@ -9,6 +9,7 @@ var player: CharacterBody3D
 var mat := ShaderMaterial.new()
 var rim: MeshInstance3D
 var burrow: MeshInstance3D
+var twig: MeshInstance3D
 var tunnel := 0.0                # target of the comfort vignette 0..1
 var wall := 0.0                  # target: head inside something
 var flash := 0.0                 # a blow: dark, then back
@@ -38,7 +39,36 @@ func _ready() -> void:
 	var bm := ShaderMaterial.new(); bm.shader = preload("res://player/shaders/burrow.gdshader")
 	bm.set_shader_parameter("noise_tex", load("res://player/tex/noise.png"))
 	burrow.material_override = bm; burrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; burrow.layers = Defs.R_VIEW
+	bm.render_priority = 100
 	burrow.custom_aabb = AABB(Vector3.ONE * -1.2, Vector3.ONE * 2.4); burrow.visible = false
+	twig = MeshInstance3D.new(); twig.name = "Twig"; add_child(twig); twig.top_level = true; twig.mesh = _twig_mesh(); twig.visible = false
+	var tm := ShaderMaterial.new(); tm.shader = preload("res://player/shaders/twig.gdshader"); tm.set_shader_parameter("noise_tex", load("res://player/tex/noise.png"))
+	twig.material_override = tm; twig.layers = Defs.R_VIEW; twig.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Birch, 15 cm out of the mouth, 9 mm thick and thinning, a little crooked, hollow at the end.
+func _twig_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 14; var m := 18; var ring := func(k: int) -> Transform3D:
+		var t := float(k) / m
+		return Transform3D(Basis(Vector3.UP, 0.05 * sin(t * 5.0)) * Basis(Vector3.RIGHT, 0.06 * sin(t * 4.0 + 1.0)), Vector3(0.0022 * sin(t * 6.0), 0.0025 * sin(t * 4.3), -0.15 * t))
+	for k in m + 1:
+		var x: Transform3D = ring.call(k); var r := lerpf(0.0046, 0.0036, float(k) / m) * (1.0 + 0.14 * exp(-pow((float(k) / m - 0.55) * 22.0, 2.0)))
+		for i in n + 1:
+			var a := float(i) / n * TAU; var d := x.basis * Vector3(cos(a), sin(a), 0)
+			st.set_color(Color(0, 0, 0)); st.set_normal(d); st.set_uv(Vector2(float(i) / n, 0.15 * k / m)); st.add_vertex(x.origin + d * r)
+	for k in m:
+		for i in n:
+			var a := k * (n + 1) + i; var b := a + n + 1
+			for q in [a, a + 1, b, a + 1, b + 1, b]: st.add_index(q)
+	var e: Transform3D = ring.call(m); var base := (m + 1) * (n + 1)
+	for i in n + 1:
+		var a := float(i) / n * TAU
+		st.set_color(Color(0.05, 0, 0)); st.set_normal(-e.basis.z); st.set_uv(Vector2(float(i) / n, 0.15)); st.add_vertex(e.origin + e.basis * Vector3(cos(a), sin(a), 0) * 0.0036)
+	st.set_color(Color(1, 0, 0)); st.set_normal(-e.basis.z); st.set_uv(Vector2(0.5, 0.15)); st.add_vertex(e.origin)
+	for i in n:
+		for q in [base + i, base + i + 1, base + n + 1]: st.add_index(q)
+	return st.commit()
 
 
 ## A shell of snow around the head, seen from inside. Vertices are directions; the shader makes the lumps and the gap.
@@ -80,6 +110,9 @@ func update(delta: float, ko: float) -> void:
 		rim.global_transform = player.head()
 		mat.set_shader_parameter("tunnel", _tunnel); mat.set_shader_parameter("dark", dark)
 		mat.set_shader_parameter("dim", dim); mat.set_shader_parameter("frost", _frost)
+	if twig.visible != player.twig(): twig.visible = player.twig()
+	# from the corner of the mouth, 8 cm under the eyes: only its far end is in sight, foreshortened
+	if twig.visible: twig.global_transform = player.head() * Transform3D(Basis(Vector3.UP, 0.10) * Basis(Vector3.RIGHT, 0.10), Vector3(0.012, -0.080, -0.055))
 	var bur: float = player.digger.buried
 	if burrow.visible != (bur > 0.02): burrow.visible = bur > 0.02; _at = player.head_position(); _yaw = player.yaw
 	if burrow.visible:
@@ -88,3 +121,4 @@ func update(delta: float, ko: float) -> void:
 		_yaw = lerp_angle(_yaw, player.yaw, 1.0 - exp(-delta * (0.6 if absf(angle_difference(_yaw, player.yaw)) < 0.7 else 2.5)))
 		burrow.global_transform = Transform3D(Basis(Vector3.UP, _yaw), _at)
 		(burrow.material_override as ShaderMaterial).set_shader_parameter("cover", bur)
+		(burrow.material_override as ShaderMaterial).set_shader_parameter("above", clampf(_at.y - player.land.surface_y(_at.x, _at.z), 0.09, 0.4))

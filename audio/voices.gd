@@ -25,7 +25,7 @@ var _queue: Array = []         # [due, id, pos, db, pitch, velocity, occlusion]
 var _moving := 0
 var _rays := 0
 var _rng := RandomNumberGenerator.new()
-var _task := -1
+var _loader := Thread.new()
 
 
 func setup() -> void:
@@ -44,17 +44,17 @@ func setup() -> void:
 		add_child(p)
 		_flat.append(p)
 		_flat_meta.append([0, 0.0])
-	_task = WorkerThreadPool.add_task(_load_all, false, "audio load")
+	_loader.start(_load_all, Thread.PRIORITY_LOW)
 
 
 func _exit_tree() -> void:
-	if _task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_task)
-		_task = -1
+	if _loader.is_started():
+		_loader.wait_to_finish()
+	stop_all()
 
 
 func loaded() -> bool:
-	return _task < 0 or WorkerThreadPool.is_task_completed(_task)
+	return not _loader.is_alive()
 
 
 func _load_all() -> void:
@@ -120,6 +120,17 @@ func play(id: StringName, pos: Vector3, db := 0.0, pitch := 1.0, vel: Variant = 
 	return _start(id, pos, db, pitch, vel, occlusion)
 
 
+## In a moment, wherever it is heard from.
+func later(seconds: float, id: StringName, pos: Vector3, db := 0.0, pitch := 1.0) -> void:
+	if _queue.size() < 64:
+		_queue.append([clock + seconds, id, pos, db, pitch, null, -1.0])
+
+
+## Seconds since this sound last started.
+func since(id: StringName) -> float:
+	return clock - float(_sounds[id].get("last", -100.0))
+
+
 func _start(id: StringName, pos: Vector3, db: float, pitch: float, vel: Variant, occlusion: float) -> int:
 	var s: Dictionary = _sounds[id]
 	var def: Array = s.def
@@ -161,6 +172,7 @@ func _start(id: StringName, pos: Vector3, db: float, pitch: float, vel: Variant,
 	if vel != null:
 		_moving += 1
 	s.recent.append([end, pos, clock])
+	s.last = clock
 	stats.played += 1
 	owner_audio.sounded(id, def, pos, dist)
 	return v

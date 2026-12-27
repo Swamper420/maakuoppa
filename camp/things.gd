@@ -156,6 +156,7 @@ func _mesh(t: Thing, id: String, size: Vector3) -> MeshInstance3D:
 	var path := "res://camp/bake/thing_%s.res" % id
 	if ResourceLoader.exists(path):
 		mi.mesh = load(path)
+		mi.material_override = (camp.dugout as Node3D).outside_material()
 	else:
 		var b := BoxMesh.new()
 		b.size = size

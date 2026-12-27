@@ -1,13 +1,12 @@
 extends Node
 ## What being this man is like: breath, trembling, the edges of his sight, snow on his face. No figures anywhere.
-## Three draw calls at most: breath, thrown snow, and one mesh for everything that covers the view.
+## Few draw calls: breath, one mesh for the rim of sight, the snow over his face and the twig only while they are there.
 
 const Veil := preload("res://player/veil.gd")
 
 var player: CharacterBody3D
 var veil: Node3D
 var plume: GPUParticles3D
-var spray: GPUParticles3D
 var breathing := 0.0             # 0..1 of the cycle, in first
 var _phase := 0                  # 0 in, 1 out
 var _puff := 0.0
@@ -25,8 +24,6 @@ func _ready() -> void:
 	veil = Veil.new(); veil.name = "Veil"; veil.player = player; add_child(veil)
 	plume = _particles(48, 2.3, preload("res://player/shaders/breath.gdshader"), Vector2(0.5, 0.5), Vector3(0, 0.05, 0), 0.9)
 	plume.name = "Plume"
-	spray = _particles(160, 1.1, preload("res://player/shaders/clump.gdshader"), Vector2(0.045, 0.045), Vector3(0, -8.5, 0), 0.3)
-	spray.name = "Spray"
 	Settings.watch("gfx/particles", self, func(v: float) -> void: _density = v)
 	Settings.watch("access/reduce_motion", self, func(v: bool) -> void: _still = v)
 
@@ -97,14 +94,9 @@ func _emit(g: GPUParticles3D, at: Vector3, vel: Vector3, size: float, col: Color
 	g.emit_particle(x, vel, col, Color(a, randf(), 0, 0), GPUParticles3D.EMIT_FLAG_POSITION | GPUParticles3D.EMIT_FLAG_ROTATION_SCALE | GPUParticles3D.EMIT_FLAG_VELOCITY | GPUParticles3D.EMIT_FLAG_COLOR | GPUParticles3D.EMIT_FLAG_CUSTOM)
 
 
-## Snow thrown by a hand, a knee, a body.
+## Snow thrown by a hand, a knee, a body. Atmosphere has the particles.
 func clumps(at: Vector3, dir: Vector3, amount: float) -> void:
-	var n := int(clampf(amount * 130.0, 3.0, 16.0) * minf(_density, 1.6))
-	dir = dir.normalized() if dir.length() > 0.01 else Vector3.UP
-	for k in n:
-		var r := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5)
-		var big := randf() < 0.35
-		_emit(spray, at + r * 0.16, dir * randf_range(0.6, 2.2) + Vector3(0, randf_range(0.5, 1.9), 0) + r * 1.1, randf_range(0.8, 1.7) if big else randf_range(0.2, 0.6), Color.WHITE)
+	if not player.land.indoors(at): Game.ask(Game.atmosphere, &"powder", [at, (dir.normalized() + Vector3(0, 0.8, 0)).normalized(), clampf(amount * 4.0, 0.1, 1.0)])
 
 
 # ---------------------------------------------------------------- shaking

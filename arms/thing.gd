@@ -140,6 +140,7 @@ func _physics_process(delta: float) -> void:
 
 func _land(h: float, depth: float) -> void:
 	_from = global_transform
+	var v := linear_velocity
 	freeze = true
 	_t = 0.0
 	var b := _from.basis.orthonormalized()
@@ -150,8 +151,16 @@ func _land(h: float, depth: float) -> void:
 		b = Basis(axis.normalized(), up.angle_to(want) * level) * b
 	var tilt := absf((b * flat).y)
 	_to = Transform3D(b, Vector3(_from.origin.x, h + half - depth * lerpf(1.6, 1.0, tilt), _from.origin.z))
-	if depth > 0.005:
-		Game.ask(Game.atmosphere, &"stamp", [_to.origin, clampf(half * 2.0, 0.03, 0.14), depth])
+	if depth > 0.003:
+		mark_snow(Vector3(_from.origin.x, h, _from.origin.z), clampf(half * 2.0, 0.03, 0.14), depth, Vector3(v.x, 0, v.z),
+			Vector3(v.x * 0.3, absf(v.y) * 0.35, v.z * 0.3), clampf(mass * absf(v.y) * 0.08, 0.02, 0.5))
+
+
+## Atmosphere draws nothing by itself: press the snow, and throw a little of it up. fly: direction and speed of the powder.
+static func mark_snow(at: Vector3, radius: float, depth: float, slide: Vector3, fly: Vector3, amount: float) -> void:
+	Game.ask(Game.atmosphere, &"stamp", [at, radius, depth, slide])
+	if amount > 0.03 and fly.length() > 0.2:
+		Game.ask(Game.atmosphere, &"powder", [at, fly, amount])
 
 
 ## Snow was taken away next to it: fall again.

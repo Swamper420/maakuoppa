@@ -40,7 +40,7 @@ void vertex() {
 void fragment() {
 	vec4 s = texture(puff_tex, vec2(clamp(UV.x, 0.01, 0.99) * 0.25, UV.y) + tile);
 	bool grains = v.z > 0.5 && v.z < 1.5 || v.z > 3.5;
-	float a = grains ? smoothstep(0.25, 0.7, s.g) : smoothstep(v.w * 0.35, 0.9 + v.w * 0.3, s.r) * 1.2;
+	float a = grains ? smoothstep(0.25, 0.7, s.g) : max(s.r * 1.25 - v.w * 0.30, 0.0) * (0.45 + 0.75 * s.r);
 	ALBEDO = lit;
 	ALPHA = clamp(a * v.y, 0.0, 1.0) * smoothstep(-0.02, grains ? 0.0 : 0.10, v.x);
 }

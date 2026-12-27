@@ -27,7 +27,9 @@ var _awake := 0.0
 var _faded_since_loading := false
 var _menu_was := true
 var _alt_was := true
-var _hidden_main := false
+var _linger := -1.0             # seconds since the night began, while its card still fades out
+const CARD_STAYS := 1.6
+const CARD_FADES := 1.2
 
 
 func _ready() -> void:
@@ -99,7 +101,7 @@ func open_menu(page := "main", args := {}) -> void:
 
 
 func close() -> void:
-	if not _open or _closing >= 0.0:
+	if not _open or _closing >= 0.0 or Game.state == Game.State.LOADING:   # the card stays until the night has begun
 		return
 	menu.close_overlays()
 	if Game.paused:                  # the trigger that chose "Continue" must not also loose a bolt
@@ -152,6 +154,8 @@ func _show(on: bool) -> void:
 	_open = on
 	_closing = -1.0
 	if on:
+		_linger = -1.0
+		screen.modulate = Color.WHITE
 		layer.visible = not Game.xr_active
 		if vr: vr.show_panel()
 		_awake = 0.5
@@ -190,6 +194,14 @@ func _held() -> bool:
 func _process(delta: float) -> void:
 	if Game.xr_active:
 		_poll_menu_button()
+	if _linger >= 0.0 and not _open:
+		_linger += delta
+		var a := 1.0 - clampf((_linger - CARD_STAYS) / CARD_FADES, 0.0, 1.0)
+		screen.modulate = Color(a, a, a, a)          # premultiplied
+		if vr: vr.fade_card(a)
+		if a <= 0.0:
+			_linger = -1.0
+			_hide()
 	if not _open:
 		return
 	if _closing >= 0.0:
@@ -295,7 +307,12 @@ func _on_state(s: int, _prev: int) -> void:
 			_show(true)
 		Game.State.PLAYING:
 			menu.close_overlays()
+			var card: bool = _prev == Game.State.LOADING and _open
 			_show(false)
+			if card:                     # control is back; the card stays long enough to be read
+				_linger = 0.0
+				layer.visible = not Game.xr_active
+				if vr: vr.linger()
 			if not _faded_since_loading or fader.goal > 0.5:   # nobody else lifted the dark
 				await get_tree().create_timer(0.35).timeout
 				if fader.goal > 0.5 and Game.playing():

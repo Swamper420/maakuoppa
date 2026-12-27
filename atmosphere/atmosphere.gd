@@ -311,7 +311,7 @@ func _build_environment() -> void:
 	env.fog_sun_scatter = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_agx_white = 6.0
-	env.tonemap_agx_contrast = 1.3
+	env.tonemap_agx_contrast = 1.4
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.glow_intensity = 0.55
 	env.glow_bloom = 0.0
@@ -411,13 +411,18 @@ func _apply() -> void:
 	moon.light_color = l.moon_color.linear_to_srgb()
 	moon.light_energy = l.moon_e
 	moon.shadow_blur = l.blur
-	env.fog_light_color = Color(l.horizon.x, l.horizon.y, l.horizon.z).linear_to_srgb()
+	_sky.set_shader_parameter("seen", l.seen)
+	var far: Vector3 = l.horizon * l.seen
+	env.fog_light_color = Color(far.x, far.y, far.z).linear_to_srgb()
 	env.fog_density = l.fog
 	var tan_el := tan(deg_to_rad(Look.MOON_EL))
 	var md := Look.moon_dir()
 	var flat := Vector2(md.x, md.z).normalized()
 	deform.set_moon(Vector4(flat.x, flat.y, tan_el, l.penumbra))
 	_set_ground("sparkle", l.sparkle)
+	for k in ["amb_up", "amb_low", "amb_moon"]:
+		_set_ground(k, l[k])
+	_set_ground("sky_low", far)
 	snow.snowfall = _w.snowfall
 	snow.wind = _w.wind * smoothstep(0.0, 0.4, 0.3 + _w.snowfall)
 	snow.ice = smoothstep(-15.0, -30.0, _w.temperature) * (1.0 - _w.snowfall)

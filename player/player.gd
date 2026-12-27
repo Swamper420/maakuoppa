@@ -246,7 +246,7 @@ func set_stance(s: int) -> bool:
 	if s == stance: return true
 	stance = s
 	Events.stance_changed.emit(s)
-	if s == S.PRONE and Game.playing():
+	if s == S.PRONE and Game.playing() and not land.indoors(global_position):
 		var f := flat_dir()
 		for k in 3: land.stamp(global_position + f * (0.35 - 0.45 * k), 0.34, snow * 0.2, f)
 		Events.noise.emit(global_position, 5.0, &"step")
@@ -267,6 +267,7 @@ func _steps(d: Vector3) -> void:
 			_sound(3.0, &"step", global_position)
 			land.stamp(global_position - dir * 0.2, 0.32, maxf(sunk, 0.03), dir)
 			land.track(global_position, dir, 1.0)
+			throw_snow(global_position + dir * 0.4 + Vector3(0, sunk, 0), dir, 0.025)
 		return
 	_stride += len
 	if _stride < (1.12 if speed > 2.2 else (0.70 if stance == S.STAND else 0.52)): return
@@ -278,6 +279,7 @@ func _steps(d: Vector3) -> void:
 	_sound(base * [0.0, 1.0][1] * _loud(), &"step", at)
 	if surface in [&"snow", &"crust", &"moss"]:
 		land.stamp(at, 0.14, maxf(sunk, 0.02), dir)
+		if speed > 2.2 and surface != &"moss": throw_snow(at + Vector3(0, sunk, 0), -dir, 0.05)
 		land.track(at, dir, clampf(0.6 + snow, 0.0, 1.0) if surface == &"snow" else 0.35)
 
 

@@ -22,10 +22,10 @@ const BLOW := 60.0                   # joules of one solid blow with the skillet
 const PARTS := [
 	[&"umbilical", &"cable", B.UMB_C, Vector3(0.155, 0.32, 0.15), Vector3(0, 0, -0.005)],
 	[&"antenna", &"metal", B.ANTENNA, Vector3(0.07, 0.50, 0.07), Vector3(0, 0.25, 0)],
-	[&"dome", &"glass", B.HEAD, Vector3(0.155, 0.11, 0.155), Vector3(0, 0.275, 0.0)],
+	[&"dome", &"glass", B.HEAD, Vector3(0.150, 0.075, 0.150), Vector3(0, 0.222, 0.0)],
 	[&"battery", &"metal", B.CHEST, Vector3(0.17, 0.22, 0.05), Vector3(0, 0.21, 0.155)],
-	[&"optics", &"glass", B.HEAD, Vector3(0.17, 0.10, 0.06), Vector3(0, 0.12, -0.135)],
-	[&"head", &"armor", B.HEAD, Vector3(0.19, 0.20, 0.23), Vector3(0, 0.115, 0.005)],
+	[&"optics", &"glass", B.HEAD, Vector3(0.215, 0.10, 0.06), Vector3(0, 0.12, -0.130)],
+	[&"head", &"armor", B.HEAD, Vector3(0.215, 0.125, 0.22), Vector3(0, 0.120, 0.010)],
 	[&"armour", &"armor", B.CHEST, Vector3(0.38, 0.40, 0.25), Vector3(0, 0.23, 0)],
 	[&"armour", &"armor", B.PELVIS, Vector3(0.28, 0.20, 0.20), Vector3(0, 0.03, 0)],
 	[&"armour", &"armor", B.THIGH_L, Vector3(0.13, 0.42, 0.14), Vector3(0, -0.24, 0)],
@@ -39,7 +39,7 @@ const SALVAGE := [
 	{kind = &"wire", bone = B.UMB_C, at = Vector3(0, 0, 0.03), label = "Take the copper", hide = [B.UMB_C]},
 	{kind = &"battery", bone = B.CHEST, at = Vector3(0, 0.21, 0.17), label = "Take the cell pack", hide = [B.BATTERY]},
 	{kind = &"hydraulic", bone = B.HIP_CYL_L, at = Vector3(0, -0.12, 0.02), label = "Take the actuator", hide = [B.HIP_CYL_L, B.HIP_ROD_L]},
-	{kind = &"optic", bone = B.HEAD, at = Vector3(0.045, 0.12, -0.16), label = "Take the optic", hide = [B.OPTIC]},
+	{kind = &"optic", bone = B.HEAD, at = Vector3(B.OPTIC_X, 0.122, -0.16), label = "Take the optic", hide = [B.OPTIC]},
 	{kind = &"carbon", bone = B.CHEST, at = Vector3(0.10, 0.30, -0.14), label = "Take the plate", hide = [B.PLATE]},
 	{kind = &"antenna", bone = B.ANTENNA, at = Vector3(0, 0.18, 0), label = "Take the antenna", hide = [B.ANTENNA]},
 ]
@@ -585,7 +585,7 @@ func _sweep(dt: float) -> void:
 	var k: RefCounted = m.senses
 	if not k.here:
 		return
-	var l: Vector3 = rig.hea.affine_inverse() * k.chest - Vector3(0, 0.27, 0)
+	var l: Vector3 = rig.hea.affine_inverse() * k.chest - B.DOME
 	var flat := Vector2(l.x, l.z).length()
 	if flat > 0.9 and absf(atan2(l.x, -l.z)) > FAN:
 		return

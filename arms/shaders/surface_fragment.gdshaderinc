@@ -14,8 +14,8 @@
 	// Rime sits where nothing rubs it off: in corners, in the low parts of the grain, in patches.
 	float patchy = texture(surface_detail, vec3(v_at.xz * 3.1 + v_at.y * 2.3, 13.0)).a;
 	float hollow = (1.0 - ao) * 1.25 + (0.5 - detail.a) * 0.75;
-	float ice = smoothstep(0.42, 0.95, hollow + patchy * 0.55 + frost * 0.55 - 0.42) * step(0.01, frost);
-	paint = mix(paint, vec3(0.62, 0.66, 0.70), ice * 0.72);
+	float ice = smoothstep(0.40, 1.05, hollow + patchy * 0.75 + frost * 0.55 - 0.55) * step(0.01, frost);
+	paint = mix(paint, vec3(0.60, 0.65, 0.70), ice * 0.62);
 	rough = mix(rough, 0.86, ice);
 	metal *= 1.0 - ice;
 	NORMAL = normalize(NORMAL + TANGENT * slope.x + BINORMAL * slope.y);

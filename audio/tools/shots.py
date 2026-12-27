@@ -610,3 +610,42 @@ def u_slider(i, r): return unit(hp(rec("3233", 2.75 + .17 * i, .06, a=.012, b=.0
 def u_page(i, r): a = [("0164", .03, .5), ("2212", .55, .8), ("2210", .42, .5), ("0493", 4.0, 1.0), ("0493", 8.65, .95)][i]; return unit(tilt(hp(rec(*a, a=.03, b=.2), 160), [(150, -4), (1000, 0), (9000, -5)]))
 @sound("ui/write", 5, -27)
 def u_write(i, r): a = [(2.6, .9), (3.3, .8), (5.4, .55), (7.65, .85), (.35, .38)][i]; return unit(tilt(hp(rec("3233", *a, a=.02, b=.1), 180), [(150, -8), (600, 0), (9000, -3)]))
+
+
+# ================================================================== things other modules asked for
+@sound("machine/probe", 4, -14)
+def m_probe(i, r):        # two metres of steel rod driven into snow, stopping on frozen ground, drawn out again
+    s = rec("2890", *pick(DRY, i + 1), a=.01, b=.1, speed=.8); return mix(1.5, (servo(.3, r, 120, 520, [0, 1, 1, .2]), 0, -9), (unit(s), .10, -3), (unit(crush(.18, r, 2100, 5000)), .10, -4), (unit(modal(.7, r.uniform(170, 195) * np.array([1, 2.75, 5.4, 8.9]), [.14, .09, .05, .02], [.7, 1, .6, .3], r, True)), .27, -5), (thump(.2, 130, 80, .03), .27, -3), (servo(.35, r, 420, 160), .75, -11), (unit(crush(.3, r, 2400, 1500)), .75, -12))
+
+
+@sound("machine/probe_hollow", 3, -11)
+def m_probe_h(i, r):      # the same rod stopping on birch logs with a room under them, heard from the room
+    return lp(mix(1.6, (unit(lp(crush(.18, r, 900, 5000), 700)), .06, -8), (axe(i, .5, .2), .24, 0), (unit(modal(.7, r.uniform(78, 88) * np.array([1, 1.7, 2.6, 3.9, 6]), [.13, .09, .06, .04, .02], [1, .9, .7, .4, .3])), .24, 0), (unit(modal(.7, 182 * np.array([1, 2.75, 5.4]), [.14, .09, .05], [.7, 1, .5])), .24, -9), (soil(i, r), .35, -13)), 1400)
+
+
+@sound("machine/rotor_break", 3, -10)
+def m_rotor(i, r):        # a blade goes, the hub shakes itself loose at the speed it was turning
+    y = np.zeros(n_(1.5)); add(y, b_armor(i, r), 0, 1)
+    for k in range(18): add(y, unit(lp(limbcrack(r, r.uniform(260, 520)), 7000)), .012 + k * .0146 * (1 + .02 * k), .55 * .87 ** k)
+    add(y, servo(1.1, r, 900, 130, [0, .1, .3, .6, .9, 1]), .02, .3); add(y, shard(r, .6, 8, 2600), .0, .3); return sat(y, 1.2)
+
+
+@sound("machine/report", 5, -30)
+def m_report(i, r):       # a unit's position report on the listening antenna: static, eight tones, static
+    d = .62; n = n_(d); y = np.zeros(n); p = 0.0
+    for k in range(8): f = 780 * 2 ** (int(r.integers(0, 5)) / 12 * 2); m = n_(.034); t = np.arange(m) / SR; add(y, np.sin(2 * np.pi * f * t) * np.hanning(m) ** .3, .12 + k * .036)
+    st = bp(white(n, r), 500, 3200) * env([(0, 0), (.02, 1), (.10, .45), (.45, .45), (d, 0)], n); return bp(y + .22 * st, 380, 3000)
+
+
+@sound("site/power", 2, -9)
+def s_power(i, r):        # a breaker torn open under load; the yard runs down
+    d = 3.4; n = n_(d); t = t_(d); f = 100 * np.exp(-t / 1.7) ** .8 + 4; p = 2 * np.pi * np.cumsum(f) / SR; h = (np.sin(p) + .5 * np.sin(2 * p) + .5 * np.sin(3 * p) + .25 * np.sin(6 * p)) * np.exp(-t / 1.0)
+    return mix(d, (limbcrack(r, 210), 0, 0), (arcs(r, 1.3, 14), 0, -3), (unit(h), .03, -6), (m_down(i, r), .05, -8), (sk_metal(i, r)[:n_(.5)], .02, -12), (thump(.3, 100, 52, .06), 0, -3))
+
+
+@sound("site/cable", 3, -8)
+def s_cable(i, r):        # 24 mm of steel rope under tons: the strands go, the rest whips over the ice, the mast answers
+    d = 3.6; n = n_(d); t = t_(d); y = np.zeros(n); add(y, limbcrack(r, 240), 0, 1); add(y, unit(grains(.3, r, lambda t: 2600 * np.exp(-t / .06), 3600, .5, (.0004, .003), 1.2, .4, lambda t: np.exp(-t / .08))), 0, .5)
+    z = np.zeros(n)
+    for k in range(1, 30): fk = 37.0 * k * (1 + .0012 * k * k) ** .5; z += np.sin(2 * np.pi * fk * t + r.random() * 6) * np.exp(-t * (1.1 + .10 * k)) / k ** .55
+    w = svf(white(n, r), 350 + 1800 * np.exp(-((t - .35) / .16) ** 2), 1.2, "band") * np.exp(-((t - .35) / .15) ** 2); add(y, unit(z), 0, .55); add(y, unit(w), 0, .3); add(y, flex(2.5, 60, r, .5), .55, .45); add(y, thump(.6, 70, 40, .1), .5, .5); return unit(y) + .3 * unit(signal.fftconvolve(y, LAKE)[:n])

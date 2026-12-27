@@ -94,9 +94,7 @@ class Forge:
         P = np.stack([c, d, -l] if axis == 2 else ([c, l, d] if axis == 1 else [l, c, d]), 2)
         al = np.concatenate([[0], np.cumsum(np.hypot(np.diff(rows[:, 0]), np.diff(rows[:, 1])))]); r = max(rows[:, 1].max(), 1e-4)
         uv = np.stack([np.repeat(al[:, None], sides + 1, 1), np.repeat((np.arange(sides + 1) / sides * 2 * np.pi * r)[None], len(rows), 0)], 2); k.setdefault("uv", uv)
-        flip = k.pop("flip", None)
-        if flip is None: flip = axis != 1
-        s.grid(P, flip=flip, **k)
+        s.grid(P, **k)
         for on, i, o in ((caps[0], 0, 1), (caps[1], -1, -2)):
             if on and rows[i, 1] > 1e-5:
                 r = P[i]; n = np.cross(r[sides // 3] - r[0], r[2 * sides // 3] - r[0]); s.cap(r if n @ (r.mean(0) - P[o].mean(0)) > 0 else r[::-1])

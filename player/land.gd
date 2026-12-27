@@ -71,6 +71,11 @@ func stamp(p: Vector3, radius: float, amount: float, dir := Vector3.ZERO) -> voi
 		_lower(p, radius, amount, false)
 
 
+## Snow heaped up, over his back.
+func pile(p: Vector3, radius: float, height: float) -> void:
+	if not indoors(p): Game.ask(Game.atmosphere, &"pile", [p, radius, height])
+
+
 func track(p: Vector3, dir: Vector3, weight: float) -> void:
 	if not indoors(p): Game.ask(Game.atmosphere, &"add_track", [p, dir, weight, &"pekka"])
 

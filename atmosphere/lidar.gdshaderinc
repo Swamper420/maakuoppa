@@ -15,8 +15,8 @@ float _lidar_lines(mat4 l, vec3 at, vec3 normal) {
 	// sheets of light: lines that run across everything in front of the machine
 	float s = el / l[3].y, w = fwidth(s) + 1e-5;
 	float a = (az + l[3].w) / 0.035, wa = fwidth(a) + 1e-5;     // before any test: derivatives need the whole quad
-	float n = clamp(round(s), -l[3].z, l[3].z), thin = 0.0045 / (aa * l[3].y), width = max(thin, w * 0.9);
-	float line = (1.0 - smoothstep(0.0, width, abs(s - n))) * min(thin / width * 1.6, 1.0);
+	float n = clamp(round(s), -l[3].z, l[3].z), thin = 0.011 / (aa * l[3].y), width = max(thin, w * 0.9);
+	float line = (1.0 - smoothstep(0.0, width, abs(s - n))) * min(thin / width * 1.8, 1.0);
 	// the scan is made of pulses: faint steps along the lines where they are close
 	line *= mix(0.65, 0.35 + 0.65 * smoothstep(0.18, 0.30, abs(fract(a) - 0.5)), clamp(1.0 - wa * 2.0, 0.0, 1.0));
 	float side = 1.0 - smoothstep(l[1].w * 0.93, l[1].w, abs(az));

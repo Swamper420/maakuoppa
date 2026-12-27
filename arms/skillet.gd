@@ -198,6 +198,8 @@ func _hit(hit: Dictionary, dir: Vector3, v: float) -> void:
 	var machine: Variant = victim if victim is Node and (victim as Node).get("suspicion") != null else (hit.collider.get_meta("hit_owner") if victim and hit.collider.has_meta("hit_owner") else null)
 	Events.skillet_hit.emit({pos = hit.position, normal = hit.normal, speed = v, surface = surface, machine = machine if machine is Node else null, zone = zone})
 	var s := clampf(v / 9.0, 0.15, 1.0)
+	if surface in [&"snow", &"crust"]:
+		mark_snow(hit.position, 0.12, 0.05 + 0.10 * s, dir, Vector3.UP * v * 0.25 + dir * v * 0.1, 0.5 * s)
 	if not soft:
 		var loud := 60.0 if surface in [&"armor", &"metal", &"glass", &"iron"] else (45.0 if surface in [&"rock", &"ice"] else 24.0)
 		Events.noise.emit(hit.position, loud * lerpf(0.4, 1.0, s), &"clang" if loud > 40.0 else &"branch")

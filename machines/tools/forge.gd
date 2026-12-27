@@ -189,7 +189,8 @@ func box(at: Transform3D, size: Vector3, bevel := 0.004) -> void:
 	bevel = minf(bevel, minf(h.x, minf(h.y, h.z)) * 0.8)
 	var rings: Array = []
 	var rows: Array[Vector2] = [Vector2(-h.z, bevel), Vector2(-h.z + bevel, 0), Vector2(h.z - bevel, 0), Vector2(h.z, bevel)]
-	if q < 0.5:
+	var plain := q < 0.5 or maxf(size.x, maxf(size.y, size.z)) < 0.06
+	if plain:
 		rows = [Vector2(-h.z, 0), Vector2(h.z, 0)]
 	for r in rows:
 		var x := h.x - r.y
@@ -197,7 +198,7 @@ func box(at: Transform3D, size: Vector3, bevel := 0.004) -> void:
 		var ring := PackedVector3Array()
 		var pts: Array[Vector2] = [Vector2(x, y - bevel), Vector2(x - bevel, y), Vector2(bevel - x, y), Vector2(-x, y - bevel),
 			Vector2(-x, bevel - y), Vector2(bevel - x, -y), Vector2(x - bevel, -y), Vector2(x, bevel - y)]
-		if q < 0.5:
+		if plain:
 			pts = [Vector2(x, y), Vector2(-x, y), Vector2(-x, -y), Vector2(x, -y)]
 		for p in pts:
 			ring.append(at * Vector3(p.x, p.y, r.x))

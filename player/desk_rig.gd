@@ -475,7 +475,8 @@ func _look_at_watch(delta: float) -> void:
 	var go: bool = not _busy and pitch < -0.80 and player.stance != S.PRONE and (it == null or it.kind != &"crossbow") and player.speed < 0.3 and player.hands.held(L) == null
 	_glance = move_toward(_glance, 1.0 if go else 0.0, delta * (2.0 if go else 5.0))
 	if go and _glance > 0.6:
-		_goal[L] = Transform3D(Basis.from_euler(Vector3(0.30, -1.15, 0.0)) * Basis(Vector3.BACK, 0.12), Vector3(0.055, -0.095, -0.31)); _rate[L] = 7.0
+		var y := Vector3(0.06, 0.30, 0.95).normalized(); var z := Vector3(-1.0, -0.12, 0.05); z = (z - y * z.dot(y)).normalized()     # the back of the wrist to his eyes, 12 up
+		_goal[L] = Transform3D(Basis(y.cross(z), y, z), Vector3(0.135, -0.055, -0.27)); _rate[L] = 7.0
 
 
 func haptic(_i: int, _strength: float, _seconds: float) -> void: pass

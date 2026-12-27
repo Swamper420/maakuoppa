@@ -333,7 +333,7 @@ func _machines_page() -> float:
 		if k[0] in ["drone", "hunter"]:
 			w -= 150.0
 			if _pen:
-				Plate.sketch(self, k[0], Rect2(Vector2(W - M - 136.0, y + 4.0) * _u, Vector2(136, 110 if k[0] == "drone" else 200) * _u), _u)
+				Plate.sketch(self, k[0], Rect2(Vector2(W - M - 136.0, y + 4.0) * _u, Vector2(136, 110 if k[0] == "drone" else 200) * _u))
 		var h := _write(k[1], y, 27.0)
 		_write(k[2], y + 7.0 * _k, 19.0, M + _w(k[1], 27.0) + 14.0)
 		y = h + 2.0

@@ -732,6 +732,7 @@ func _pretend(n: int) -> void:
 
 func place_site() -> void:
 	dugout.global_transform = _site(&"dugout")
+	dugout.snow_material()
 
 
 func _site(id: StringName) -> Transform3D:

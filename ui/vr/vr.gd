@@ -152,6 +152,18 @@ func hide_panel() -> void:
 	set_process(false)
 
 
+## The panel without hands: a card that is only read, and faded from outside.
+func linger() -> void:
+	visible = true
+	for h in hands:
+		h.laser.visible = false
+		h.dot.visible = false
+
+
+func fade_card(a: float) -> void:
+	mat.set_shader_parameter("fade", a)
+
+
 func recenter(instant := true) -> void:
 	var cam := camera(self)
 	if cam == null:

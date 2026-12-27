@@ -47,7 +47,7 @@ static func bow_material() -> ShaderMaterial:
 
 
 static func _textures(m: ShaderMaterial) -> void:
-	for t in ["color", "detail"]:
+	for t: String in ["color", "detail", "print"]:
 		var path := "res://arms/assets/surfaces/%s.png" % t
 		if ResourceLoader.exists(path):
 			m.set_shader_parameter("surface_" + t, load(path))

@@ -7,15 +7,15 @@ const float FIXED = 0.045;
 const float LIMB = 0.385;
 const float TILLER = 1.15;
 const float BREAK_AT = 0.13;
-const vec3 PROD = vec3(0.0, 0.0365, -0.525);
+const vec3 PROD = vec3(0.0, 0.0625, -0.525);
 const float CANT = 0.10;
-const vec3 TRIGGER_PIVOT = vec3(0.0, 0.028, -0.030);
+const vec3 TRIGGER_PIVOT = vec3(0.0, 0.050, -0.030);
 
 uniform int parts = 1;          // bit n: group n is fitted
 uniform float theta = 0.2;
 uniform vec3 tip_l = vec3(-0.43, 0.04, -0.48);
 uniform vec3 tip_r = vec3(0.43, 0.04, -0.48);
-uniform vec3 nock = vec3(0.0, 0.062, -0.435);
+uniform vec3 nock = vec3(0.0, 0.088, -0.435);
 uniform float hum = 0.0;
 uniform float trigger = 0.0;
 uniform float rod = 0.0;
@@ -44,7 +44,7 @@ void vertex() {
 	int part = code & 15;
 	int group = code >> 4;
 	if (group > 0 && ((parts >> group) & 1) == 0) {
-		VERTEX = vec3(0.0, 0.03, -0.1);
+		VERTEX = vec3(0.0, 0.06, -0.1);
 	} else if (part == 1) {
 		float side = VERTEX.x < 0.0 ? -1.0 : 1.0;
 		float s = max(abs(VERTEX.x) - FIXED, 0.0);

@@ -118,7 +118,14 @@ func bury(amount := 1.0) -> bool:
 	player.effort_pulse(0.35, 0.6)
 	var p := player.global_position
 	Events.noise.emit(p, 4.0, &"dig")
-	player.throw_snow(player.chest_position() + player.flat_dir() * 0.25 + Vector3(0, 0.12, 0), -player.flat_dir(), 0.05)
+	# what he drags in ends on his back and legs, never in front of his eyes
+	var f: Vector3 = player.flat_dir(); var side := f.cross(Vector3.UP) * (0.16 if strokes % 2 == 0 else -0.16)
+	strokes += 1
+	land.pile(p - f * (0.42 + 0.17 * float(strokes % 5)) + side, 0.34, 0.055 * amount)
+	var at := p + f * 0.35 + side * 2.0
+	land.dig(at, 0.16, 0.03 * amount)
+	at.y = land.surface_y(at.x, at.z) + 0.06
+	player.throw_snow(at, -f, 0.06)
 	return true
 
 

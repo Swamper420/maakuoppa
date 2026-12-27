@@ -2,11 +2,11 @@ extends RefCounted
 ## Geometry of the Mättääjä-3000, in its own frame: origin in the middle of the grip, bolt flies along -Z.
 ## The shader bends the ski with the same formula, so the numbers here and in shaders/arms.gdshader belong together.
 
-const AXIS_Y := 0.062                       # height of the bolt axis over the grip
+const AXIS_Y := 0.088                       # height of the bolt axis over the grip
 const LATCH_Z := -0.035                     # where the string sits when it is spanned
 const DRAW := 0.40                          # travel of the string from brace to latch
 const BRACE_Z := LATCH_Z - DRAW
-const PROD := Vector3(0, 0.0365, -0.525)    # middle of the ski, at its neutral line
+const PROD := Vector3(0, 0.0625, -0.525)    # middle of the ski, at its neutral line
 const CANT := 0.10                          # the prod leans back so the string rides lightly on the table
 const FIXED := 0.045                        # half of the lashed, unbending middle
 const LIMB := 0.385                         # bending length from there to the string notch

@@ -41,7 +41,16 @@ func build() -> void:
 	add_child(list)
 	list.custom_minimum_size.x = 560
 	list.reset_size()
-	list.position = Vector2(86, 800 - list.get_combined_minimum_size().y)
+	var h := list.get_combined_minimum_size().y
+	list.position = Vector2(86, 822 - h)
+	# a plain board under the lines: they read the same whatever the snow behind them does
+	var board := ColorRect.new()
+	board.color = Color(Look.BOARD, 0.9)
+	board.position = Vector2(74, 822 - h - 16)
+	board.size = Vector2(584, h + 74)
+	board.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(board)
+	move_child(board, 0)
 
 
 func first_focus() -> Control:

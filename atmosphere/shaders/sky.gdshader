@@ -6,6 +6,7 @@ uniform sampler2D clouds : filter_linear_mipmap, repeat_enable, hint_default_whi
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform vec3 zenith = vec3(0.01, 0.014, 0.022);
 uniform vec3 horizon = vec3(0.02, 0.025, 0.034);         // equals the fog
+uniform float seen = 0.5;               // the sky one sees is darker than the light it gives: a night is judged by its sky
 uniform vec3 cloud_color = vec3(0.04);
 uniform vec3 ground = vec3(0.03);
 uniform vec3 moon_dir = vec3(0.4, 0.6, -0.6);
@@ -72,6 +73,7 @@ void sky() {
 	vec3 cl = cloud_color * (1.0 + structure * 1.3) * mix(1.0, 1.35, y) + through;
 	c = mix(c + through * 0.5, cl, cover);
 	c += dawn * exp(-y * 2.2) * (0.75 + 0.25 * dot(normalize(d.xz + 1e-5), vec2(0.85, 0.5)));
-	c = mix(c, horizon, haze + (1.0 - haze) * exp(-y * mix(15.0, 4.0, haze)));
-	COLOR = mix(c, ground, smoothstep(0.0, -0.08, d.y));
+	if (!AT_CUBEMAP_PASS) c *= seen;
+	c = mix(c, horizon * (AT_CUBEMAP_PASS ? 1.0 : seen), haze + (1.0 - haze) * exp(-y * mix(15.0, 4.0, haze)));
+	COLOR = mix(ground, c, smoothstep(-0.08, 0.0, d.y));
 }

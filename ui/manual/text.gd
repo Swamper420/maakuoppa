@@ -7,7 +7,7 @@ static func pages() -> Array:
 	return [
 		{id = "cold", title = "Cold", fig = "cold", blocks = [
 			["p", "The machines look for heat. A warm man is visible from the air. A man who has lain in a drift for a few minutes is part of the forest, and he is dying. Every movement chooses between the two."],
-			["t", [["Buried in a drift at −14 °C", "loses 0.7 °C a minute"], ["The same at −34 °C", "loses 1.7 °C a minute"], ["Standing still at −14 °C", "loses 0.2 °C a minute"], ["Walking, digging", "holds steady"], ["Running", "gains, then sweat takes it back twice over"], ["In the dugout, hatch and shutter shut", "gains 0.3 °C a minute"]]],
+			["t", [["Buried in a drift at −14 °C", "loses 0.7 °C a minute"], ["The same at −34 °C", "loses 1.7 °C a minute"], ["Standing still at −14 °C", "loses 0.2 °C a minute"], ["Walking, digging", "holds steady"], ["Running", "gains, then sweat costs double"], ["In the dugout, shut", "gains 0.3 °C a minute"]]],
 			["h", "To gain heat"],
 			["p", "Eat. A meal warms for more than a minute after it is swallowed. Move. Or shiver on purpose:"],
 			["p", ["shake both arms hard. It can be heard at five metres.", "hold {key_warm}. It can be heard at five metres."]],
@@ -28,7 +28,7 @@ static func pages() -> Array:
 			["h", "From the air: be cold"],
 			["p", "Lie down where the snow is at least half a metre deep and cover yourself. Eight strokes are enough. Do not move afterwards; movement throws the snow off."],
 			["p", ["Lie on your belly. Drag the snow towards your chest with your hands.", "Lie down with {key_prone}. Hold {key_bury}."]],
-			["p", ["Breath is hot and shows above the snow. Take the birch twig and hold it to your mouth.", "Breath is hot and shows above the snow. Breathe through the twig: {key_twig}."]],
+			["p", ["Breath is hot and shows above the snow. Take the birch twig and hold it to your mouth.", "Breath is hot and shows above the snow. Take the birch twig in your mouth with {key_twig}."]],
 			["h", "From the ground: have no shape"],
 			["p", "Lidar does not see heat. It sees a standing man at 60 m, a crouching one at 37 m, a lying one at 18 m. Trunks, rocks and ridges stop it. A man who does not move is harder to make out."],
 			["h", "From both: be quiet"],
@@ -37,7 +37,7 @@ static func pages() -> Array:
 		{id = "drone", title = "Thermal drone", fig = "drone", blocks = [
 			["p", "Lämpökopteri. It flies lanes above the trees and looks straight down with a thermal camera and a searchlight. It is heard long before it is overhead. Use that time."],
 			["n", ["Rotor. One bolt in it brings the drone down.", "Gimbal with camera and searchlight. The other place worth a bolt."]],
-			["t", [["Buried, with the twig", "not seen"], ["Lying in the open, cold", "unsure after some seconds"], ["Walking", "sure in about three seconds"], ["Under dense spruce", "a quarter of the heat gets through"]]],
+			["t", [["Buried, with the twig", "not seen"], ["Lying in the open, cold", "unsure after some seconds"], ["Walking", "sure in about three seconds"], ["Under dense spruce", "sees a quarter of the heat"]]],
 			["h", "What it does"],
 			["p", "Unsure, it comes back and hovers. Lie still; it leaves. Sure, it keeps the light on you and calls units to the place. Get under thick trees, change direction, then lie down."],
 			["p", "A drone that falls is heard and looked for. Do not stay to watch."],
@@ -52,7 +52,7 @@ static func pages() -> Array:
 			["p", "A unit that stops reporting is missed. More come, and they come hotter. Quiet hours lower the alert again. Not being found is as good as winning."],
 		]},
 		{id = "bow", title = "Mättääjä-3000", fig = "bow", blocks = [
-			["p", "Crossbow. One bolt, slow to load, and enough. It is heard at 35 m."],
+			["p", "Crossbow. One bolt, slow to load, and enough. The shot is heard 35 metres away."],
 			["n", [["Span. Hold the stock in one hand, take the string with the other and pull it back until the latch takes it.", "Span and load. Hold {key_work} until it is done. Letting go early lets the string forward."],
 				["Load. Take a bolt from the quiver over your shoulder and lay it in the groove.", "Aim with {key_aim}. Look along the bolt, over its tip."],
 				["Aim over the tip of the bolt. The trigger lets go at a certain point; learn where.", "Shoot with {key_fire}. Change heads with {key_head}."]]],
