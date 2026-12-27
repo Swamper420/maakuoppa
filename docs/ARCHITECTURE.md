@@ -52,13 +52,18 @@ take_forage(id: int) -> bool ;  reset_forage(night: int)        # regrows elsewh
 path(from: Vector3, to: Vector3) -> PackedVector3Array          # walkable for a 1 m wide biped, < 1 ms typical
 random_point(near: Vector3, radius: float, rng: RandomNumberGenerator) -> Vector3   # walkable
 snow_material() -> ShaderMaterial     # the one Atmosphere made, if there; World puts it on the land
-map_image() -> Image                  # 512², north up, whole playable area: heights, forest, lake. For the notebook map.
+ground_data(x, z) -> Color            # the snow vertex colour at any point, same meaning as Atmosphere.snow_material
+ground_maps() -> Dictionary           # {height: ImageTexture RF (metres), color: ImageTexture RGBA8 (linear), origin: Vector2, cell: 1.0}
+map_image() -> Image                  # 512², north up, whole playable area: R relief and contours (1 = bare paper), G forest, B lake.
 trees_near(pos, radius) -> PackedVector3Array
+walkable(pos) -> bool ;  on_lake(pos) -> bool ;  pit_rect()      # outer edge of the lowered land at the dugout, see below
+mast_cabinet_points() / depot_cradles() -> Array[Transform3D] ;  repair_sites()      # everything breakable whole again
+depot_cabinet() -> Node3D ;  uplink_anchor(i) -> Node3D ;  uplink_anchors_left() -> int ;  signal depot_cut ;  signal uplink_fell
 
 # ---------------------------------------------------------------- Atmosphere
 set_weather(cfg: Dictionary, seconds := 0.0)  # {temperature, snowfall 0..1, wind 0..1, fog 0..1, cloud 0..1, moon 0..1}
 temperature() -> float ;  snowfall() -> float ;  wind_at(pos: Vector3) -> Vector3
-snow_material() -> ShaderMaterial             # vertex COLOR: r snow depth/1.4, g forest-floor litter, b baked sky occlusion, a crust/ice
+snow_material() -> ShaderMaterial             # vertex COLOR: r snow depth/1.4, g forest-floor litter, b sky lost (0 open .. 1 covered), a crust/ice
 stamp(pos, radius, depth, dir := Vector3.ZERO)        # presses snow down: feet, bodies, bolts, machines
 dig(pos, radius, depth) -> float                      # removes snow, returns depth now missing there
 hole_depth(pos: Vector3) -> float                     # how much is missing at this point (dug or pressed)
@@ -144,10 +149,25 @@ when it is under 0.12. A walking man is heard at 9 m in snow, crawling 3 m, runn
 Hunter-Killers walk 1.3 m/s, 1.7 when following, run 3.4. Pekka walks 1.5, runs 3.6, crouches 0.9, crawls 0.5 m/s, all slower in deep snow.
 Bolt: 60 g at 46 m/s with the first bow, 62 m/s fully upgraded. Snow stops it in 0.6 m.
 
+### Who draws the ground
+World draws the land on a 1 m grid with vertices on whole metres, each cell split along the diagonal from (x, z) to (x+1, z+1). `ground_height`
+interpolates exactly those triangles, so it matches the drawn full-detail land within 1 cm. Coarser rings are allowed only beyond 40 m from the camera.
+World does **not** build a dense patch. Atmosphere draws that itself: a clipmap (about 5 cm cells) around the camera that takes its base from
+`ground_maps()` and displaces holes and tracks, and its `snow_material()` opens the matching gap in World's land. Atmosphere hides the patch and closes the gap
+where it is not needed. Collision stays World's undisturbed height; whoever stands in a hole subtracts `hole_depth`.
+
+### Shader globals
+Declared in `project.godot` (integrator only; ask). `atmo_wind` vec4: `.x` = wind direction world X, `.y` = wind direction world **Z**, `.z` = speed in m/s, `.w` = scroll distance in metres. Use it for branches.
+`lidar_a`, `lidar_b` mat4: written by Atmosphere, read only through `res://atmosphere/lidar.gdshaderinc`.
+Solid surfaces outdoors (trunks, rocks, buildings, dugout roof, wrecks) show the lidar grid: `#include "res://atmosphere/lidar.gdshaderinc"`, then
+`EMISSION += lidar_glow(world_position, world_normal);` in `fragment()` only.
+
 ### Dugout geometry
 Site `dugout` is level ground; origin above the middle of the room, −Z is where the slit looks. World lowers its land under
 `Defs.PIT_HALF` plus `Defs.PIT_RAMP` at +Z (with 0.3 m margin, floor 0.35 m below the room's floor) in mesh, collision and `ground_height`, keeps
-trees 3 m away and 14 m clear and flat in front of the slit. Camp builds everything in it: walls, floor, ramp (at most 42°), roof with snow on top flush with
+trees 3 m away and 14 m clear and flat in front of the slit. In site coordinates the land is fully down (2.10 m) for |x| <= 2, z -2..4 and level again at |x| = 3, z = -3 and z = 5. Camp covers all of that
+opening with solid ground flush with the land, also the metre in front of the slit. Inside it `ground_height` is the pit floor, so use a ray on
+`Defs.L_WORLD` for anything that stands or falls there; `path()` crosses it at roof level. Camp builds everything in it: walls, floor, ramp (at most 42°), roof with snow on top flush with
 the land, and all collision. Machines find the roof with a downward ray on `Defs.L_WORLD`, as they do for all ground close to them.
 
 ## Budget

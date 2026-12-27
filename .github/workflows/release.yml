@@ -1,0 +1,130 @@
+name: Release (Linux x86_64, Windows x86_64 & Steam Frame ARM64)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.2)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.7.2"
+  GODOT_RELEASE_TAG: "4.7.2-stable"
+  GODOT_TEMPLATE_DIR: "4.7.2.stable"
+  EXPORT_NAME: "maakuoppa"
+
+jobs:
+  release:
+    name: Build & Publish Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Resolve release version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Godot ${{ env.GODOT_RELEASE_TAG }} editor & slim export templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/godot-ci
+            ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          key: godot-${{ env.GODOT_RELEASE_TAG }}-linux-x86_64-slim-v1
+
+      - name: Install Godot ${{ env.GODOT_RELEASE_TAG }} and needed export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/godot-ci ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          curl -fsSL -o /tmp/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_RELEASE_TAG}_linux.x86_64.zip" &
+          p1=$!
+          curl -fsSL -o /tmp/templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_RELEASE_TAG}_export_templates.tpz" &
+          p2=$!
+          wait "$p1" && wait "$p2"
+
+          unzip -oq /tmp/godot.zip -d ~/.cache/godot-ci
+          mv ~/.cache/godot-ci/Godot_v${GODOT_RELEASE_TAG}_linux.x86_64 ~/.cache/godot-ci/godot
+          chmod +x ~/.cache/godot-ci/godot
+
+          # Extract only the 3 release templates we actually export (keeps cache ~4x smaller)
+          unzip -oqj /tmp/templates.tpz \
+            "templates/version.txt" \
+            "templates/linux_release.x86_64" \
+            "templates/linux_release.arm64" \
+            "templates/windows_release_x86_64*.exe" \
+            -d ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}/
+          rm -f /tmp/godot.zip /tmp/templates.tpz
+          ls -lh ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}/
+
+      - name: Cache Godot imported assets
+        uses: actions/cache@v4
+        with:
+          path: |
+            .godot/imported
+            .godot/uid_cache.bin
+            .godot/global_script_class_cache.cfg
+          key: godot-import-${{ env.GODOT_RELEASE_TAG }}-${{ hashFiles('project.godot', '**/*.import', '**/*.webp', '**/*.png', '**/*.ogg', '**/*.wav') }}
+          restore-keys: |
+            godot-import-${{ env.GODOT_RELEASE_TAG }}-
+
+      - name: Import, validate & test
+        run: |
+          export PATH="$HOME/.cache/godot-ci:$PATH"
+          godot --headless --import --quit
+          bash tests/check_settings.sh
+          bash tests/all.sh
+
+      - name: Export all 3 targets
+        run: |
+          mkdir -p builds/linux-x64 builds/windows-x64 builds/steam-frame-arm64
+          ~/.cache/godot-ci/godot --headless --export-release "Linux Desktop" builds/linux-x64/Maakuoppa.x86_64
+          ~/.cache/godot-ci/godot --headless --export-release "Windows Desktop" builds/windows-x64/Maakuoppa.exe
+          ~/.cache/godot-ci/godot --headless --export-release "Steam Frame (Linux ARM64)" builds/steam-frame-arm64/Maakuoppa.arm64
+
+      - name: Package release archives in parallel & checksums
+        run: |
+          mkdir -p dist
+          VERSION="${{ steps.version.outputs.tag }}"
+          chmod +x builds/linux-x64/Maakuoppa.x86_64 builds/steam-frame-arm64/Maakuoppa.arm64
+          if command -v pigz >/dev/null 2>&1; then
+            TAR_COMPRESS=(--use-compress-program=pigz)
+          else
+            TAR_COMPRESS=(-z)
+          fi
+          tar "${TAR_COMPRESS[@]}" -C builds/linux-x64 -cf "dist/${EXPORT_NAME}-${VERSION}-linux-x86_64.tar.gz" . &
+          p1=$!
+          tar "${TAR_COMPRESS[@]}" -C builds/steam-frame-arm64 -cf "dist/${EXPORT_NAME}-${VERSION}-steam-frame-arm64.tar.gz" . &
+          p2=$!
+          (cd builds/windows-x64 && zip -q -r "../../dist/${EXPORT_NAME}-${VERSION}-windows-x86_64.zip" .) &
+          p3=$!
+          wait "$p1" && wait "$p2" && wait "$p3"
+          (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          ls -lh dist
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: "Maakuoppa ${{ steps.version.outputs.tag }}"
+          generate_release_notes: true
+          files: dist/*
