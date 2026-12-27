@@ -39,7 +39,7 @@ func _put(v: float) -> void:
 
 
 func step(dir: int) -> bool:
-	_put(value + dir * inc * (5.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0))
+	_put(value + dir * inc)
 	return true
 
 
@@ -57,14 +57,24 @@ func click(p: Vector2) -> void:
 
 
 func _gui_input(e: InputEvent) -> void:
+	if disabled:
+		return
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed:
+			_drag = true
+			_slide(e.position.x)
+			queue_redraw()
+			accept_event()
+			return
+		if _drag:
+			_drag = false
+			if on_release:
+				value_changed.emit(int(value) if whole else value)
+			queue_redraw()
+			accept_event()
+			return
 	if _drag and e is InputEventMouseMotion:
 		_slide(e.position.x)
-		accept_event()
-		return
-	if _drag and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
-		_drag = false
-		if on_release:
-			value_changed.emit(int(value) if whole else value)
 		accept_event()
 		return
 	super(e)
@@ -86,5 +96,5 @@ func _draw() -> void:
 	var dx := roundf(lerpf(s.x, s.y, inverse_lerp(lo, hi, default_value)))
 	draw_line(Vector2(dx, y + 3), Vector2(dx, y + 10), Look.INK, 1.5)
 	var vx := roundf(lerpf(s.x, s.y, inverse_lerp(lo, hi, value)))
-	draw_line(Vector2(vx, y - 13), Vector2(vx, y + 13), Look.RED if hovered or has_focus() or _drag else Look.PENCIL, 5.0)
+	draw_line(Vector2(vx, y - 13), Vector2(vx, y + 13), Look.RED if hovered or _drag else Look.PENCIL, 5.0)
 	put(format.call(value), Rect2(size.x - _val_w(), 0, _val_w() - 4, size.y), Look.INK, 22, "strong", 1)

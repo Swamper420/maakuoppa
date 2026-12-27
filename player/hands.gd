@@ -1,5 +1,5 @@
 extends Node
-## Two hands. The rig (headset or desktop) says where the palms are and what they squeeze; this takes, holds, uses,
+## Two hands. The rig (headset or test bot) says where the palms are and what they squeeze; this takes, holds, uses,
 ## stows, eats and lets go, always through the Grab / Item / Handle interface.
 
 const REACH := 0.14
@@ -68,6 +68,8 @@ func let_go(i: int, vel := Vector3.ZERO, spin := Vector3.ZERO) -> void:
 	if x.trig_down and is_instance_valid(x.obj) and x.obj.has_method("trigger_released"): x.obj.trigger_released(i)
 	x.trig_down = false
 	var n := x.obj
+	var second := held(1 - i)
+	if n is Item and second and n.is_ancestor_of(second): let_go(1 - i)
 	x.obj = null; x.free_t = 0.0
 	if is_instance_valid(n): n.let_go(i, vel, spin)
 
@@ -79,7 +81,7 @@ func stow(i: int) -> bool:
 	var x := h[i]
 	if x.trig_down: it.trigger_released(i); x.trig_down = false
 	var o := held(1 - i)
-	if o and not (o is Item) and o == it.second_grip(1 - i, h[1 - i].palm.origin): let_go(1 - i)
+	if o and not (o is Item) and it.is_ancestor_of(o): let_go(1 - i)
 	x.obj = null; x.free_t = 0.0; it.hand = -1
 	if not carry.put(it):
 		x.obj = it; it.hand = i
@@ -144,11 +146,23 @@ func chew(i: int, delta: float) -> bool:
 	var x := h[i]
 	x.bite_t -= delta
 	if x.bite_t > 0.0: return true
-	x.bite_t = 0.75; x.bites += 1
+	x.bite_t = 0.60
 	var kcal: float = Defs.item(it.kind).kcal
-	player.body.eat(kcal / BITES)
+	# Loose food owns its remaining portions across drops, stowing and saves.
+	var total := BITES
+	var finished := false
+	if it.has_method("bite"):
+		total = maxi(1, int(it.bites_total))
+		finished = it.bite()
+		x.bites = total - int(it.bites_left)
+	else:
+		x.bites += 1
+		finished = x.bites >= total
+	player.body.eat(kcal / total)
 	player.bitten(it.kind, x.bites, i)
-	if x.bites >= BITES:
+	if x.bites == 1 or x.bites == 3:
+		Game.ask(Game.audio, &"play_chew", [it.kind, player.head_position()])
+	if finished:
 		let_go(i)
 		Game.ask(Game.arms, &"remove_item", [it])
 		if is_instance_valid(it) and not (Game.arms and Game.arms.has_method("remove_item")): it.queue_free()

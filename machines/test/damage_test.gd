@@ -49,11 +49,35 @@ func run() -> void:
 	tick(3.0)
 	var open: Array = h.handles.filter(func(x: Node3D) -> bool: return x.enabled and x.is_inside_tree())
 	check(open.size() == 6, "six parts to take (%d)" % open.size())
+	check(open.all(func(x: Node3D) -> bool: return x.reach >= 0.15), "salvage handles have generous reach >= 0.15")
+	me.haptics = 0
 	for x: Node3D in open:
 		x.pressed.emit(1)
 		for i in 200:
 			x._process(DT)
+	check(me.haptics > 0, "auto-pull salvage emits periodic haptics (%d)" % me.haptics)
 	check(arms.made.size() == 6 and &"wire" in arms.made and &"antenna" in arms.made, "they come off: %s" % [arms.made])
+	# downed skillet deadband alignment + immediate salvage transform at non-origin position
+	m.clear()
+	h = m.spawn(&"hunter", Vector3(12, 0, -8), {yaw = 0.0})
+	tick(1.0)
+	hit(h, &"umbilical", &"bolt", 63.0)
+	tick(3.0)
+	hit(h, &"optics", &"skillet", 3.33)
+	check(h.alive and h.blows >= 0.9 and h.rig.dent > 0.25, "minimum-speed skillet swing (3.33 J) registers on downed hunter")
+	hit(h, &"optics", &"skillet", 3.33)
+	hit(h, &"optics", &"skillet", 3.33)
+	check(not h.alive and h.state == &"dead", "three minimum-speed skillet swings finish downed hunter")
+	var at_origin: Array = h.handles.filter(func(x: Node3D) -> bool: return x.enabled and x.global_position.distance_to(h.pos) > 3.0)
+	check(at_origin.is_empty(), "salvage handles initialize global_transform immediately on _die()")
+	# pin breakout by striking head with skillet
+	m.clear()
+	h = m.spawn(&"hunter", Vector3(2, 0, 2), {yaw = 0.0})
+	tick(0.5)
+	h.state = &"pin"
+	me.pinned(h)
+	hit(h, &"head", &"skillet", 15.0)
+	check(h.state == &"search" and h.stun > 0.0 and me.held_by == null, "skillet strike to head breaks pin")
 	# parts
 	m.clear()
 	arms.made.clear()

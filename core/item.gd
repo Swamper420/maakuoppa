@@ -1,7 +1,7 @@
 class_name Item
 extends RigidBody3D
 ## Anything Pekka can pick up. Modules extend this. The Player module drives it through the functions below;
-## hands are the same in VR and on desktop, so an item never needs to know which one it is.
+## test hands and tracked hands use the same interface, so an item never needs to know which one it is.
 ##
 ## Hand frame: fingers along -Z, palm faces -Y, thumb of the right hand on -X. Origin in the middle of the palm.
 
@@ -86,13 +86,13 @@ func second_grip(_i: int, _palm: Vector3) -> Node3D:
 	return null
 
 
-## Desktop. Where the hands go relative to the camera: {main: Transform3D, off: Transform3D or null}, in camera
+## Bot poses. Where the hands go relative to the camera: {main: Transform3D, off: Transform3D or null}, in camera
 ## space, for the action "idle|aim|work". work_t is 0..1 through the work action. Empty = use the default pose.
 func desk_pose(_action: StringName, _work_t: float) -> Dictionary:
 	return {}
 
 
-## Desktop. "work" (R) held: seconds the action needs (0 = nothing to do) and the call that does it.
+## Assisted interaction while holding the action button: seconds the action needs (0 = nothing to do) and the call that does it.
 func desk_work_time() -> float: return 0.0
 func desk_work(_t: float) -> void: pass       # progress 0..1, called every frame while held
 func desk_work_done() -> void: pass

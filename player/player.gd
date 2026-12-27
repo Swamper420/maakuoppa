@@ -1,12 +1,13 @@
 extends CharacterBody3D
 ## Pekka. Root of the module and its public face (docs/ARCHITECTURE.md). Moves the body over the snow, keeps the
-## numbers of body.gd, and hands the rest to its parts: a rig (headset or desktop), hands, digger, feel.
+## numbers of body.gd, and hands the rest to its parts: a rig (headset or test bot), hands, digger, feel.
 
 const Body := preload("res://player/body.gd")
 const Land := preload("res://player/land.gd")
 const Carry := preload("res://player/carry.gd")
 const Hands := preload("res://player/hands.gd")
 const Digger := preload("res://player/digger.gd")
+const HandModel := preload("res://player/hand_model.gd")
 const S := Defs.Stance
 
 const WALK := 1.5
@@ -67,6 +68,7 @@ var _stumble_next := 5.0
 var _pinner: Node3D
 var _pins := 0
 var _pin_t := 0.0
+var _pin_pulse := 0.0
 var _env := {}
 var _env_t := 0.0
 
@@ -79,12 +81,16 @@ func _ready() -> void:
 	digger.player = self; digger.land = land
 	hands = Hands.new(); hands.name = "Hands"; hands.player = self; hands.carry = carry; add_child(hands)
 	view = (load("res://player/view.gd") as GDScript).new(); view.name = "View"; view.player = self; add_child(view)
-	rig = (load("res://player/vr_rig.gd" if Game.xr_active else "res://player/desk_rig.gd") as GDScript).new()
+	rig = (load("res://player/vr_rig.gd" if Game.xr_active else "res://player/bot_rig.gd") as GDScript).new()
 	rig.name = "Rig"; rig.player = self; add_child(rig)
 	feel = (load("res://player/feel.gd") as GDScript).new(); feel.name = "Feel"; feel.player = self; add_child(feel)
 	Events.night_started.connect(func(_n: int) -> void: body.rest(); distance = 0.0; digger.strokes = 0; _pins = 0)
 	Events.upgrade_installed.connect(func(_id: StringName) -> void: _upgrades())
 	Game.state_changed.connect(_state_changed)
+
+
+func _exit_tree() -> void:
+	HandModel.clear_cache()
 
 
 func _state_changed(s: int, _prev: int) -> void:
@@ -107,8 +113,8 @@ func able() -> bool: return active() and _pinner == null
 func _process(delta: float) -> void:
 	if Game.state == Game.State.BOOT or delta <= 0.0: return
 	delta = minf(delta, 0.1)
-	rig.sense(delta)
 	var before := global_position
+	rig.sense(delta)
 	var n := ceili(delta / 0.034)
 	for k in n: _move(delta / n)
 	var d := global_position - before
@@ -353,7 +359,14 @@ func _live(delta: float) -> void:
 		if not is_instance_valid(_pinner): unpinned()
 		else:
 			_pin_t += delta
-			if _pin_t > PIN_TIME[mini(_pins - 1, 1)]: _down(&"captured")
+			var limit: float = PIN_TIME[mini(_pins - 1, 1)]
+			var frac := clampf(_pin_t / limit, 0.0, 1.0)
+			_pin_pulse -= delta
+			if _pin_pulse <= 0.0:
+				_pin_pulse = lerpf(0.65, 0.16, frac)
+				var strn := lerpf(0.22, 0.85, frac)
+				for i in 2: haptic(i, strn, 0.05)
+			if _pin_t > limit: _down(&"captured")
 	if alive and not body.conscious(): _down(&"cold" if body.core <= Body.OUT else &"blow")
 
 
@@ -374,13 +387,16 @@ func hurt(amount: float, kind: StringName, from: Vector3) -> void:
 
 func pinned(by: Node3D) -> void:
 	if _pinner == by or not alive: return
-	_pinner = by; _pins += 1; _pin_t = 0.0
+	_pinner = by; _pins += 1; _pin_t = 0.0; _pin_pulse = 0.0
 	digger.reset(); wish = Vector3.ZERO
 	rig.held_down(true); feel.jolt(1.0)
+	if int(Settings.value("aid/prompts")) > 0:
+		var btn := "A" if int(Settings.value("vr/dominant_hand")) == 1 else "X"
+		Events.prompt.emit("Pinned. Tap %s for the skillet and strike the optics." % btn, 5.0)
 
 
 func unpinned() -> void:
-	_pinner = null
+	_pinner = null; _pin_pulse = 0.0
 	rig.held_down(false)
 
 
@@ -391,8 +407,9 @@ func pinner() -> Node3D: return _pinner
 # ---------------------------------------------------------------- contract
 func place(xf: Transform3D, s: int = S.STAND) -> void:
 	if not alive: alive = true; body.trauma = 0.0; if body.core < 33.0: body.rest()
-	_pinner = null; rig.held_down(false)
+	_pinner = null; _pin_pulse = 0.0; rig.held_down(false)
 	velocity = Vector3.ZERO; _drive = Vector3.ZERO; _fall = 0.0; speed = 0.0; _stride = 0.0; _still = 0.0; wish = Vector3.ZERO
+	_stumble = 0.0; _winded = false; _pulse = 0.0; _pulse_t = 0.0; _teeth = 0.0
 	yaw = atan2(xf.basis.z.x, xf.basis.z.z)
 	stance = s; eye = EYES[s]; digger.reset()
 	global_position = xf.origin + Vector3(0, 0.3, 0)
@@ -432,6 +449,15 @@ func give(item: Item, hand := -1) -> bool:
 
 
 func drop(i: int) -> void: hands.let_go(i, hands.h[i].vel)
+
+
+## Camp takes ownership when moving supplies into storage.
+func detach(item: Item) -> void:
+	for i in 2:
+		if hands.held(i) == item:
+			drop(i)
+			return
+	carry.take(item)
 
 
 func stow(item: Item) -> bool:
@@ -478,7 +504,7 @@ func bitten(_kind: StringName, n: int, hand: int) -> void:
 	haptic(hand, 0.35, 0.03); feel.bite(n)
 
 
-## Movement, look and work for automated play; see desk_rig.gd.
+## Movement, look and work for automated play; see bot_rig.gd.
 func bot_input(d: Dictionary) -> void:
 	if rig.has_method("bot_input"): rig.bot_input(d)
 

@@ -20,7 +20,9 @@ var _set := false
 var _last: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 var _cool := 0.0
 var _bounce := Vector3.ZERO
-var _swing := -1.0               # desktop swing, seconds into it
+var _swing := -1.0               # bot swing, seconds into it
+var _strike := -1.0
+var _extension := 0.0
 var _ready_blend := 0.0
 var _ms := 0
 var _query := PhysicsRayQueryParameters3D.new()
@@ -78,12 +80,14 @@ func grab_distance(palm: Vector3, i: int) -> float:
 
 
 func second_grip(i: int, palm: Vector3) -> Node3D:
-	return second if second.grab_distance(palm, i) < 0.07 or second.hand == i else null
+	return second if second.grab_distance(palm, i) < 0.11 or second.hand == i else null
 
 
 func grabbed(i: int) -> void:
 	super(i)
 	_set = false
+	_strike = -1.0
+	_extension = 0.0
 	_swing = -1.0
 	_cool = 0.0
 	# in front of him it is a small iron shield
@@ -92,6 +96,8 @@ func grabbed(i: int) -> void:
 
 func let_go(i: int, velocity: Vector3, spin: Vector3) -> void:
 	_swing = -1.0
+	_strike = -1.0
+	_extension = 0.0
 	super(i, velocity, spin)
 
 
@@ -105,6 +111,15 @@ static func blow(v: float, two: bool) -> float:
 
 func held(i: int, palm: Transform3D, delta: float) -> void:
 	var want := palm * grip_for(i)
+	# A compact thrust for seated play. Keep the same swept collision and
+	# damage calculation as a hand swing, and stop extending at contact.
+	if _strike >= 0.0:
+		_strike += delta
+		if _strike <= 0.115:
+			_extension = 0.86 * _strike / 0.115
+		want.origin -= palm.basis.z * _extension * (1.0 - smoothstep(0.13, 0.46, _strike))
+		if _strike >= 0.64:
+			_strike = -1.0
 	if second.hand >= 0:
 		# the second palm steers the handle
 		var line: Vector3 = want.origin - second.palm_at
@@ -160,7 +175,7 @@ func _sweep(delta: float) -> void:
 			_query.to = now + move / len * 0.03
 			var hit := space.intersect_ray(_query)
 			if not hit.is_empty() and hit.position.y >= _hole_floor(hit) - 0.05:
-				_hit(hit, move / len, len / delta)
+				_hit(hit, move / len, maxf(len / delta, speed))
 				break
 	_remember()
 
@@ -213,17 +228,26 @@ func _hit(hit: Dictionary, dir: Vector3, v: float) -> void:
 		_spin = -_spin * (0.05 if soft else 0.32)
 		_bounce = (Vector3(hit.normal) * 0.10 * s - dir * 0.05) * (0.2 if soft else 1.0)
 		_xf.origin -= dir * 0.02
+		if _strike >= 0.0 and _strike < 0.13:
+			_strike = 0.13
+			_extension = maxf(0.0, _extension - 0.15)
 		if _swing >= 0.0 and _swing < BLOW:
 			_swing = BLOW
 
 
-# ---- desktop: wind up over the shoulder, down through the middle of the view, one second in all
+# ---- bot: wind up over the shoulder, down through the middle of the view, one second in all
 const WIND := 0.30
 const BLOW := 0.44
 
 
 func trigger_pressed(_i: int) -> void:
-	if not Game.xr_active and _swing < 0.0:
+	if Game.xr_active:
+		if _strike < 0.0 and _cool <= 0.0:
+			_strike = 0.0
+			_extension = 0.0
+			if hand >= 0:
+				Game.ask(Game.player, &"haptic", [hand, 0.22, 0.04])
+	elif _swing < 0.0:
 		_swing = 0.0
 
 

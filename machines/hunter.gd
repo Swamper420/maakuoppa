@@ -87,6 +87,7 @@ var lidar_el := 0.0
 var order := {}                      # current order {what, args}
 var duty := {what = &"wander", args = {}}      # what it returns to
 var script_mode := false
+var first_encounter := false
 var asleep := false
 var t_state := 0.0
 var _think := 0.0
@@ -251,6 +252,7 @@ func start(at: Vector3, opts: Dictionary) -> void:
 	lidar_on = false
 	order = {}
 	script_mode = bool(opts.get("script", false))
+	first_encounter = bool(opts.get("first", false))
 	asleep = bool(opts.get("asleep", false))
 	t_state = 0.0
 	_think = randf() * 0.1
@@ -1258,9 +1260,11 @@ func on_hit(info: Dictionary) -> Dictionary:
 			out.surface = &"glass" if zone == &"optics" else &"armor"
 			if not bolt and downed and alive:
 				var near: float = at.distance_to(rig.hea * Vector3(0, 0.12, -0.14))
-				if zone == &"optics" or near < 0.16:
+				if zone == &"optics" or near < 0.25:
 					var worth := clampf(energy / BLOW, 0.0, 1.4) * (1.0 if zone == &"optics" else 0.6)
-					if worth > 0.25:
+					# A controlled VR strike counts. Never require a full-force swing near the floor.
+					if energy >= 3.0:
+						worth = maxf(worth, 0.92)
 						blows += worth
 						damage = energy
 						rig.dent = minf(blows / 3.0, 1.0)
@@ -1272,7 +1276,7 @@ func on_hit(info: Dictionary) -> Dictionary:
 							_die(info)
 					if rig.mode == Rig.STILL and alive:
 						rig.mode = Rig.FALL
-			elif state == &"pin" and zone == &"optics":
+			elif state == &"pin" and (zone == &"optics" or (not bolt and zone == &"head")):
 				damage = energy
 	if shocks > 0.0 and alive and state != &"down" and not crippling:
 		var good: bool = zone in [&"umbilical", &"antenna", &"dome", &"battery", &"optics"]
@@ -1281,7 +1285,7 @@ func on_hit(info: Dictionary) -> Dictionary:
 		stun = maxf(stun, shocks * (1.0 if good else 0.5))
 		_lidar(false)
 		m.effects.sparks(at, -dir, 1.0)
-	elif state == &"pin" and alive and (zone in [&"optics", &"umbilical"]):
+	elif state == &"pin" and alive and (zone in [&"optics", &"umbilical"] or (not bolt and zone == &"head")):
 		_let_go(true)
 	if crippling and alive:
 		_cripple(info)
@@ -1310,7 +1314,7 @@ func _cripple(info: Dictionary) -> void:
 	rig.cut = true
 	rig.live = false
 	rig.probe_to = 0.0
-	down_total = REBOOT * float(Defs.difficulty().reboot)
+	down_total = (55.0 if first_encounter else REBOOT) * float(Defs.difficulty().reboot)
 	down_left = down_total
 	downed = true
 	_rising = false
@@ -1413,6 +1417,7 @@ func _die(_info: Dictionary) -> void:
 		if h.what == &"antenna" and mute:
 			continue
 		add_child(h)
+		h.sync_transform()
 		h.enabled = true
 	Events.machine_state.emit(self, &"dead", before)
 	Events.machine_destroyed.emit(self)
@@ -1421,6 +1426,8 @@ func _die(_info: Dictionary) -> void:
 
 ## Where a salvage handle sits right now.
 func part_transform(d: Dictionary) -> Transform3D:
+	if d.bone >= rig.bone.size():
+		return Transform3D(Basis.IDENTITY, pos)
 	var b: Transform3D = rig.bone[d.bone]
 	return Transform3D(b.basis.orthonormalized(), b * d.at)
 

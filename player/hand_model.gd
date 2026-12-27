@@ -39,6 +39,10 @@ static func material(kind: String) -> ShaderMaterial:
 	return _mats[kind]
 
 
+static func clear_cache() -> void:
+	_mats.clear()
+
+
 func build(p_side: int) -> void:
 	side = p_side; var s := "r" if side == 1 else "l"
 	skel = Skeleton3D.new(); add_child(skel)

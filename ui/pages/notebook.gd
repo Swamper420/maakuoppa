@@ -18,7 +18,7 @@ func _init() -> void:
 
 
 func hints() -> Array:
-	return [["choose", "Choose"], ["turn", "Turn the page"], ["back", "Close"]]
+	return [["choose", "Choose"], ["accept", "Turn the page"], ["back", "Back"]]
 
 
 func build() -> void:
@@ -55,6 +55,7 @@ func show_page(p: String) -> void:
 		if p == "machines":
 			n.part = s
 		elif p == "journal":
+			n.part = s
 			n.turn = _turn * 2 + (1 - s)
 		add_child(n)
 		_shown.append(n)
@@ -82,18 +83,3 @@ func _leaf(d: int) -> void:
 
 func first_focus() -> Control:
 	return _index[args.page]
-
-
-func handle(e: InputEvent) -> bool:
-	var d := 0
-	if e is InputEventKey and e.pressed:
-		d = 1 if e.keycode == KEY_PAGEDOWN else -1 if e.keycode == KEY_PAGEUP else 0
-	elif e is InputEventJoypadButton and e.pressed:
-		d = 1 if e.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1 if e.button_index == JOY_BUTTON_LEFT_SHOULDER else 0
-	if d == 0:
-		return false
-	var at := {"task": 0, "map": 0, "machines": 1, "tally": 2, "journal": 3}
-	show_page(["task", "machines", "tally", "journal"][wrapi(at[args.page] + d, 0, 4)])
-	_index[args.page].grab_focus()
-	Look.sound(&"page")
-	return true

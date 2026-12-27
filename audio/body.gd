@@ -14,6 +14,7 @@ var _watch: Loop
 var _beat := 1.0
 var _teeth := 0.0
 var _swallow := -1.0
+var _chew_at := -10.0
 var _roared := {}              # machine id -> true
 var _core := 37.0
 var _work := 0.0
@@ -74,9 +75,18 @@ func teeth(amount: float) -> void:
 	v.play(&"pekka/teeth", _mouth(), lerpf(-9.0, 1.0, clampf(amount, 0.0, 1.0)), randf_range(0.95, 1.05))
 
 
+func chew(kind: StringName, pos := Vector3.INF) -> void:
+	_chew_at = v.clock
+	var at := _mouth() if pos == Vector3.INF else pos
+	v.play(&"pekka/chew_moss" if kind in [&"sammal", &"ration"] else &"pekka/chew_berry", at)
+
+
 func _on_ate(kind: StringName, _kcal: float) -> void:
-	v.play(&"pekka/chew_moss" if kind in [&"sammal", &"ration"] else &"pekka/chew_berry", _mouth())
-	_swallow = randf_range(2.6, 3.0)
+	if v.clock - _chew_at > 2.5:
+		v.play(&"pekka/chew_moss" if kind in [&"sammal", &"ration"] else &"pekka/chew_berry", _mouth())
+		_swallow = randf_range(2.6, 3.0)
+	else:
+		_swallow = randf_range(0.55, 0.85)
 
 
 func _on_hurt(amount: float, kind: StringName, from: Vector3) -> void:

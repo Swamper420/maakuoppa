@@ -64,8 +64,29 @@ func _shoot() -> void:
 		path = path.get_basename() + "_%d.png" % _shots_done
 	_shots_done += 1
 	_next_shot = _t + float(Game.arg("shot-every", "1"))
+	# OpenXR owns its swapchain. The window texture is black on Monado.
+	# Capture a single centre-eye preview with the same world and camera pose.
+	var vp := get_viewport()
+	var preview: SubViewport
+	if vp.use_xr:
+		var eye := vp.get_camera_3d()
+		if eye != null:
+			preview = SubViewport.new()
+			preview.size = Vector2i(1280, 960)
+			preview.msaa_3d = vp.msaa_3d
+			preview.render_target_update_mode = SubViewport.UPDATE_ONCE
+			add_child(preview)
+			var cam := Camera3D.new()
+			cam.near = eye.near
+			cam.far = eye.far
+			cam.fov = 85.0
+			cam.cull_mask = eye.cull_mask
+			preview.add_child(cam)
+			cam.global_transform = eye.global_transform
+			vp = preview
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(path)
+	vp.get_texture().get_image().save_png(path)
+	if preview: preview.queue_free()
 	print("SHOT ", path)
 	if _shots_done >= n and not Game.has_arg("bench") and not Game.has_arg("quit-after"):
 		get_tree().quit()

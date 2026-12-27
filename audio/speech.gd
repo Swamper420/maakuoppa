@@ -13,6 +13,7 @@ var language := "en"
 
 var _table := {}
 var _streams := {}             # "en/ID" -> AudioStream
+var _mutex := Mutex.new()
 var _said: Array = []          # per channel [source, line, end]
 var _players: Array[AudioStreamPlayer3D] = []
 var _loader: Thread
@@ -41,6 +42,10 @@ func setup() -> void:
 func _exit_tree() -> void:
 	if _loader:
 		_loader.wait_to_finish()
+		_loader = null
+	_mutex.lock()
+	_streams.clear()
+	_mutex.unlock()
 	stop()
 
 
@@ -48,6 +53,7 @@ func set_language(i: int) -> void:
 	language = LANG[clampi(i, 0, 1)]
 	if _loader:
 		_loader.wait_to_finish()
+		_loader = null
 	_loader = Thread.new()
 	_loader.start(_load_language.bind(language), Thread.PRIORITY_LOW)
 
@@ -59,10 +65,20 @@ func _load_language(lang: String) -> void:
 
 func _fetch(lang: String, id: StringName) -> AudioStream:
 	var k := lang + "/" + String(id)
+	_mutex.lock()
+	if _streams.has(k):
+		var cached: AudioStream = _streams[k]
+		_mutex.unlock()
+		return cached
+	_mutex.unlock()
+	var path := DIR + k + ".ogg"
+	var stream: AudioStream = load(path) if ResourceLoader.exists(path) else null
+	_mutex.lock()
 	if not _streams.has(k):
-		var path := DIR + k + ".ogg"
-		_streams[k] = load(path) if ResourceLoader.exists(path) else null
-	return _streams[k]
+		_streams[k] = stream
+	var out: AudioStream = _streams[k]
+	_mutex.unlock()
+	return out
 
 
 ## Captions and notebook speak English like the rest of the interface, whatever the machines speak.

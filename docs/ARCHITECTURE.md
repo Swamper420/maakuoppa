@@ -1,6 +1,6 @@
 # Architecture and module contract
 
-Godot 4.7.2, GDScript, **Mobile renderer**, Jolt, OpenXR. Single player. VR and desktop run the same simulation.
+Godot 4.7.2, GDScript, **Mobile renderer**, Jolt, OpenXR. Single player, **VR-only (OpenXR)**; headless automated tests drive the same simulation through `player/bot_rig.gd`.
 Read [DESIGN.md](DESIGN.md) first. It decides arguments.
 
 ## Modules: one directory, one owner
@@ -9,11 +9,11 @@ Read [DESIGN.md](DESIGN.md) first. It decides arguments.
 | --- | --- | --- | --- |
 | World | `world` | `world/` | Land, forest, lake, sites, rocks, forage, trunk collision, paths, cover and sight queries |
 | Atmosphere | `atmosphere` | `atmosphere/` | Sky, moon, fog, wind, snowfall, snow surface shader, tracks and holes in the snow, all `gfx/*` and `perf/*` render settings |
-| Player | `player` | `player/` | VR rig, desktop controller, hands, stance, movement, digging, burying, eating, body simulation, carrying |
+| Player | `player` | `player/` | VR rig (`vr_rig.gd`), headless test rig (`bot_rig.gd`), hands, wrist watch (`watch.gd`), stance, movement, digging, burying, eating, body simulation, carrying |
 | Arms | `arms` | `arms/` | Mättääjä-3000, bolts, skillet, all loose items and salvage, upgrades |
 | Machines | `machines` | `machines/` | Drones, Hunter-Killers, senses, alert, damage, wrecks |
 | Camp | `camp` | `camp/` | Dugout (outside and in), hatch, slit, bench, stash, nights, tasks, save |
-| UI | `ui` | `ui/` | Menus, settings pages, notebook pages, captions, prompts, watch, VR pointer |
+| UI | `ui` | `ui/` | Curved VR menus (`main`, `pause`, `settings`, `manual`, `credits`, `report`, `notebook`, `loading`, `bench`), notebook pages, captions, prompts, wrist status readout |
 | Audio | `audio` | `audio/` | Every sound and voice |
 
 `core/`, `tests/`, `tools/`, `docs/`, `project.godot` belong to the integrator. **Do not edit outside your directory.** If the contract
@@ -131,7 +131,7 @@ sealed() -> float                     # 0 hatch or shutter wide open .. 1 shut; 
 hatch_node() / slit_node() -> Node3D
 
 # ---------------------------------------------------------------- UI
-open_menu(page := "main") ;  close() ;  is_open() -> bool
+open_menu(page := "main", args := {}) ;  close() ;  is_open() -> bool   # pages: main, pause, settings, manual, credits, report, notebook, loading, bench
 open_notebook(page := "") ;  notebook_page(name, size: Vector2i) -> Control   # Camp shows it on the real notebook
 night_report(result: Dictionary)      # after a night; calls Camp.next_night / retry_night / quit_to_menu
 

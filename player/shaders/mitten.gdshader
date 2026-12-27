@@ -19,14 +19,17 @@ void fragment() {
 	float lea = smoothstep(-0.25, 0.25, mm) * (1.0 - step(0.5, cus.b));
 	// wool: undyed, two greys carded together; the cuff has rows of a darker yarn
 	float fleck = g.b * 0.5 + texture(noise_tex, UV * 2.1).r * 0.5;
-	vec3 wool = mix(vec3(0.072, 0.066, 0.058), vec3(0.150, 0.140, 0.122), fleck);
+	vec3 wool = mix(vec3(0.082, 0.075, 0.066), vec3(0.175, 0.162, 0.142), fleck);
 	float row = floor(UV.y * 18.0), st = mod(floor(UV.x * 14.0) + row, 2.0);
 	float z = cus.g * 0.34 - 0.21;
-	float band = step(0.040, z) * step(z, 0.090) * cus.b;
+	float band = step(0.038, z) * step(z, 0.090) * cus.b;
 	float two = mod(row, 6.0);
-	wool = mix(wool, vec3(0.080, 0.022, 0.017), band * max(step(two, 0.5), step(abs(two - 3.0), 0.5) * st));
+	float pat = band * max(step(two, 0.5), step(abs(two - 3.0), 0.5) * st);
+	float cream = band * step(abs(two - 1.5), 0.6) * (1.0 - st);
+	wool = mix(wool, vec3(0.18, 0.042, 0.030), pat);
+	wool = mix(wool, vec3(0.27, 0.24, 0.19), cream * 0.75);
 	wool *= mix(1.0, 0.72, cus.a * 0.7);                               // grime where things rub
-	vec3 a_w = wool * (0.35 + 1.15 * k.b);
+	vec3 a_w = wool * (0.32 + 1.25 * k.b);
 	// leather: reindeer, dark and polished at the working places
 	vec3 hide = mix(vec3(0.150, 0.082, 0.042), vec3(0.085, 0.045, 0.026), clamp(cus.a * 0.8 + (0.55 - n.g) * 0.5, 0.0, 1.0));
 	vec3 a_l = hide * (0.30 + 1.05 * l.b) * mix(1.0, 1.35, smoothstep(0.62, 0.85, n.r));

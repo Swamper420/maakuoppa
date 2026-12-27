@@ -12,14 +12,16 @@ const M := 44.0                  # margin
 const HAND := 1.14               # this hand writes small letters for its size
 ## how he calls the places, and what that means. from: the first night he would draw it
 const PLACES := {
-	&"dugout": ["maakuoppa", "", 1], &"ridge": ["harju", "ridge", 1], &"lake": ["järvi", "lake", 1], &"bog": ["suo", "bog", 1], &"stand": ["kuusikko", "spruces", 1],
+	&"dugout": ["maakuoppa", "dugout", 1], &"ridge": ["harju", "ridge", 1], &"lake": ["järvi", "lake", 1], &"bog": ["suo", "bog", 1], &"stand": ["kuusikko", "spruces", 1],
 	&"mast": ["linkkimasto", "relay mast", 1], &"cabin": ["Einon mökki", "cabin", 1], &"depot": ["latauspiha", "charging yard", 3], &"uplink": ["masto", "uplink", 5],
 }
 
 var page := "task"
-var part := -1                   # machines: -1 everything, 0 what flies and who sends it, 1 the walker
+var part := -1                   # machines/journal: -1 standalone, 0 left page of spread, 1 right page of spread
 var turn := 0                    # journal: how many pages back
 var more_back := false
+var blank := false               # journal: true when this sheet is left clean blank paper
+var drawn_entries := 0           # journal: number of entries drawn on this sheet
 var overflow := false            # for the tests: even the smallest writing did not fit
 var _u := 1.0                    # pixels per page unit
 var _k := 1.0                    # writing size
@@ -67,9 +69,34 @@ func _ready() -> void:
 	Events.objective_changed.connect(_again)
 	Events.night_started.connect(_again)
 	Events.machine_destroyed.connect(_again)
-	Events.night_over.connect(func(_n: int, _r: Dictionary) -> void: queue_redraw())
-	Game.state_changed.connect(func(_s: int, _p: int) -> void: _again())
+	Events.night_over.connect(_on_night_over)
+	Game.state_changed.connect(_on_state_changed)
 	visibility_changed.connect(_again)
+
+
+func _exit_tree() -> void:
+	if Events.objective_changed.is_connected(_again):
+		Events.objective_changed.disconnect(_again)
+	if Events.night_started.is_connected(_again):
+		Events.night_started.disconnect(_again)
+	if Events.machine_destroyed.is_connected(_again):
+		Events.machine_destroyed.disconnect(_again)
+	if Events.night_over.is_connected(_on_night_over):
+		Events.night_over.disconnect(_on_night_over)
+	if Game.state_changed.is_connected(_on_state_changed):
+		Game.state_changed.disconnect(_on_state_changed)
+
+
+func _on_night_over(_n: int, _r: Dictionary) -> void:
+	queue_redraw()
+
+
+func _on_state_changed(_s: int, _p: int) -> void:
+	_again()
+
+
+static func clear_cache() -> void:
+	_map_tex = null
 
 
 func _again(_x: Variant = null) -> void:
@@ -288,7 +315,7 @@ func _map_page() -> float:
 		spot.position = spot.position.clamp(r.position + Vector2(6, 6), r.end - spot.size - Vector2(6, 6))
 		taken.append(spot)
 		if _pen:                 # rubbed out behind the word
-			draw_rect(Rect2(spot.position * _u, spot.size * _u).grow(3.0 * _u), Color(Look.PAPER, 0.62))
+			draw_rect(Rect2(spot.position * _u, spot.size * _u).grow(3.0 * _u), Color(Look.PAPER, 0.82))
 		_write(word, spot.position.y, px, spot.position.x, W)
 		if gloss != "":
 			_write(gloss, spot.position.y + px * 1.0 * _k, 18.0, spot.position.x, W)
@@ -374,28 +401,40 @@ func _tally_page() -> float:
 
 func _journal_page() -> float:
 	var j := Facts.journal()
-	var y := _title("Päiväkirja", "journal")
+	blank = false
+	drawn_entries = 0
 	if j.is_empty():
-		return _write("No entries. The first is written after the first night.", y, 24.0)
+		more_back = false
+		if part == 1:
+			blank = true
+			return 0.0
+		var y_empty := _title("Päiväkirja", "journal")
+		return _write("No entries. The first is written after the first night.", y_empty, 24.0)
 	# newest page first: walk back from the last entry, filling pages
 	var room := size.y / _u - M
 	var was := _pen
 	_pen = false
+	var y0 := _title("Päiväkirja", "journal")
 	var pages: Array = [[]]
-	var h := y
+	var h := y0
 	for i in range(j.size() - 1, -1, -1):
 		var need := _entry(j[i], 0.0) + 18.0
 		if h + need > room and pages[-1].size() > 0:
 			pages.append([])
-			h = y
+			h = y0
 		pages[-1].push_front(j[i])
 		h += need
 	_pen = was
-	if turn >= pages.size():
+	# Single-page journal in a two-page spread: draw it on the left sheet and leave the right sheet blank.
+	var idx := part if (pages.size() == 1 and part >= 0 and turn <= 1) else turn
+	if idx >= pages.size():
 		more_back = false
-		return y                 # the left page of the last spread stays empty
-	more_back = turn < pages.size() - 1
-	for e: Dictionary in pages[turn]:
+		blank = true
+		return 0.0
+	more_back = idx < pages.size() - 1
+	drawn_entries = pages[idx].size()
+	var y := _title("Päiväkirja", "journal")
+	for e: Dictionary in pages[idx]:
 		y = _entry(e, y) + 18.0
 	return y - 18.0
 

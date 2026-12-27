@@ -85,3 +85,86 @@ func run() -> void:
 	walker().down()
 	walker().kill()
 	ok(d.act == L.Act.HARVEST and not d.roof_kill, "killed outside is a harvest too")
+
+	# loading card night number, dugout shaders, tin withdrawal, and grip/bunk/cord controls
+	var loading_nights: Array[int] = []
+	game.state_changed.connect(func(s: int, _p: int) -> void:
+		if s == game.State.LOADING:
+			loading_nights.append(camp.night()))
+	await camp.start_night(4)
+	await until(func() -> bool: return game.playing(), 10)
+	ok(loading_nights.size() > 0 and loading_nights[-1] == 4, "loading card sees night 4 on start_night(4)")
+	await camp.new_campaign()
+	await until(func() -> bool: return game.playing(), 10)
+	ok(loading_nights[-1] == 1, "loading card sees night 1 on new_campaign()")
+
+	# dugout shaders: shelf counts, upgrades, thermometer and sky_color
+	await camp.start_night(5)
+	await until(func() -> bool: return game.playing(), 10)
+	var mat: ShaderMaterial = camp.dugout.inside_mat
+	var counts0: PackedFloat32Array = mat.get_shader_parameter("counts")
+	ok(counts0.size() == 24 and int(counts0[1]) == int(camp.stash().get(&"wire", 0)), "dugout shader counts synced at dusk")
+	var cold_temp: float = mat.get_shader_parameter("temperature")
+	ok(cold_temp < 0.0 and cold_temp > -34.0, "dugout thermometer reflects sheltered night 5 temp (%.1f)" % cold_temp)
+	var sky_c: Vector3 = mat.get_shader_parameter("sky_color")
+	ok(sky_c.length() > 0.05, "dugout shader sky_color set")
+	camp.campaign.stash[&"battery"] = 4
+	camp.campaign.stash[&"wire"] = 6
+	camp.campaign.stash[&"antenna"] = 2
+	camp.campaign.stash[&"wool"] = 1
+	camp.campaign.flags[&"map"] = true
+	ok(camp.buy(&"bed_warmer") and camp.buy(&"listening_antenna"), "buy dugout upgrades")
+	var counts1: PackedFloat32Array = mat.get_shader_parameter("counts")
+	ok(counts1[13] == 1.0 and counts1[14] == 1.0 and counts1[15] == 1.0 and counts1[16] == 1.0, "dugout upgrade slots 13..16 lit")
+	camp.dugout.warmer.grabbed(0)
+	ok(camp.dugout.warmer_on and camp.dugout.warmer.hand == -1, "grip on warmer toggles and releases hand")
+	var warm_temp: float = mat.get_shader_parameter("temperature")
+	ok(warm_temp > cold_temp + 2.0, "bed-warmer raises dugout thermometer (%.1f -> %.1f)" % [cold_temp, warm_temp])
+
+	# food tin withdrawal (berries -> ration -> moss -> empty prompt) and hands-full bench fallback
+	var prompts: Array[String] = []
+	events.prompt.connect(func(t: String, _s: float) -> void: prompts.append(t))
+	camp.campaign.stash[&"puolukka"] = 1
+	camp.campaign.stash[&"ration"] = 1
+	camp.campaign.stash[&"sammal"] = 1
+	camp.campaign.stash[&"mushroom"] = 0
+	camp.sync_dugout()
+	player.strip()
+	camp.dugout.tin.grabbed(0)
+	ok(camp.dugout.tin.hand == -1 and player.held_items[0] != null and player.held_items[0].kind == &"puolukka", "tin grip hands berries and releases")
+	ok(int(camp.stash().get(&"puolukka", 0)) == 0 and int(mat.get_shader_parameter("counts")[9]) == 0, "berries decremented in stash and shader")
+	camp.dugout.tin.trigger_pressed(1)
+	ok(player.held_items[1] != null and player.held_items[1].kind == &"ration", "tin trigger hands ration to free hand")
+	var before_loose: int = arms.loose.size()
+	camp.dugout.tin.trigger_pressed(0)
+	ok(arms.loose.size() == before_loose + 1 and arms.loose[-1].kind == &"sammal", "hands full places moss on bench")
+	var bench_world: Vector3 = camp.dugout.global_transform * Vector3(camp.Plan.BENCH.get_center().x, camp.Plan.BENCH.end.y + 0.06, camp.Plan.BENCH.get_center().z)
+	ok(arms.loose[-1].global_position.distance_to(bench_world) < 0.1, "bench fallback food sits on workbench")
+	prompts.clear()
+	camp.dugout.tin.trigger_pressed(0)
+	ok("The tin is empty." in prompts, "empty tin emits prompt")
+
+	# grip release on notebook & bench, bunk single-pull guard, hatch cord pull direction
+	camp.dugout.notebook.grabbed(0)
+	camp.bench.work.grabbed(0)
+	ok(camp.dugout.notebook.hand == -1 and camp.bench.work.hand == -1, "notebook and bench release hand on grip")
+	var bunk_hits := [0]
+	camp.dugout.bunk_used.connect(func(_h: int) -> void: bunk_hits[0] += 1)
+	camp.dugout.reset_handles()
+	camp.dugout.bunk.grabbed(0)
+	camp.dugout.bunk.held(0, Transform3D(Basis.IDENTITY, Vector3.ZERO), 0.05)
+	camp.dugout.bunk.held(0, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.35)), 0.05)
+	camp.dugout.bunk.held(0, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.75)), 0.05)
+	ok(bunk_hits[0] == 1, "single long blanket pull triggers bunk only once")
+	camp.dugout.set_hatch(true)
+	var open_angle: float = camp.dugout.hatch_open
+	camp.dugout.hatch_in.grabbed(0)
+	var base_palm: Transform3D = camp.dugout.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -0.3, 2.5))
+	camp.dugout.hatch_in.held(0, base_palm, 0.05)
+	camp.dugout.hatch_in.held(0, camp.dugout.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.25, 2.5)), 0.1)
+	await process_frame
+	ok(camp.dugout.hatch_open >= open_angle - 0.01, "pulling hatch cord upward does not close it")
+	camp.dugout.hatch_in.held(0, camp.dugout.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -0.75, 2.1)), 0.2)
+	await process_frame
+	ok(camp.dugout.hatch_open < open_angle - 0.05, "pulling hatch cord downward/inward closes it")
+	camp.dugout.hatch_in.let_go(0, Vector3.ZERO, Vector3.ZERO)

@@ -13,7 +13,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	var xr := XRServer.find_interface("OpenXR")
-	if not Game.has_arg("flat") and xr and (xr.is_initialized() or xr.initialize()): Game.xr_active = true; get_viewport().use_xr = true
+	if xr and (xr.is_initialized() or xr.initialize()): Game.xr_active = true; get_viewport().use_xr = true
 	var w: Node = (load("res://player/test/fake_land.gd") as GDScript).new(); w.name = "World"; add_child(w); Game.world = w
 	var a: Node = (load("res://player/test/fake_arms.gd") as GDScript).new(); a.name = "Arms"; add_child(a); Game.arms = a
 	var env := WorldEnvironment.new(); var e := Environment.new(); e.background_mode = Environment.BG_COLOR

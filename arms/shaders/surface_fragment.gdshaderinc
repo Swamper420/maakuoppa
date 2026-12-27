@@ -3,10 +3,10 @@
 	vec3 grain = texture(surface_color, vec3(UV, v_layer)).rgb;
 	vec4 ink = texture(surface_print, v_extra.xy);
 	float ao = COLOR.a;
-	vec3 paint = COLOR.rgb * grain * 2.0;
+	vec3 paint = COLOR.rgb * grain * 2.0 * (0.94 + 0.12 * detail.a);
 	float metal = v_extra.w;
 	float rough = clamp(detail.b, 0.08, 1.0);
-	float printed = ink.a * v_extra.z;
+	float printed = clamp(ink.a * v_extra.z, 0.0, 1.0);
 	paint = mix(paint, ink.rgb * (0.72 + 0.56 * grain.g), printed);
 	rough = mix(rough, 0.52 + 0.3 * (detail.b - 0.5), printed);
 	metal *= 1.0 - printed;

@@ -32,19 +32,6 @@ func _ready() -> void:
 		if not on and dyn != 1.0:
 			dyn = 1.0
 			_scale())
-	if DisplayServer.get_name() != "headless":
-		Settings.watch("perf/vsync", self, func(v: bool) -> void:
-			if not Game.xr_active and not Game.has_arg("bench"):
-				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v else DisplayServer.VSYNC_DISABLED))
-		Settings.watch("perf/window_mode", self, _window_mode)
-
-
-func _window_mode(m: int) -> void:
-	var modes := [DisplayServer.WINDOW_MODE_WINDOWED, DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
-	var now := DisplayServer.window_get_mode()
-	if now == modes[m] or (m == 0 and now == DisplayServer.WINDOW_MODE_MAXIMIZED):
-		return
-	DisplayServer.window_set_mode(modes[m])
 
 
 func apply() -> void:

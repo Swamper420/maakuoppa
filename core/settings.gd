@@ -90,10 +90,12 @@ func _coerce(e: Dictionary, v: Variant) -> Variant:
 
 
 func _queue_save() -> void:
-	if _save_queued:
+	if _save_queued or not is_inside_tree():
 		return
 	_save_queued = true
 	await get_tree().create_timer(0.5).timeout
+	if not _save_queued:
+		return
 	_save_queued = false
 	save()
 
@@ -120,6 +122,13 @@ func _load() -> void:
 				_values[key] = _coerce(by_key[key], cf.get_value(s, k))
 
 
+func _exit_tree() -> void:
+	if _save_queued:
+		_save_queued = false
+		save()
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and _save_queued:
+		_save_queued = false
 		save()

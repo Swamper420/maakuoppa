@@ -104,7 +104,7 @@ func _n(seed_: float, hz: float) -> float:
 	return sin(_t * hz * TAU + seed_) * 0.6 + sin(_t * hz * 1.71 * TAU + seed_ * 2.3) * 0.4
 
 
-## Small unsteadiness of the head on the desktop, in radians.
+## Small unsteadiness of the head for non-VR cameras, in radians.
 func sway() -> Vector3:
 	if _still: return Vector3.ZERO
 	var k: float = player.body.tremble()

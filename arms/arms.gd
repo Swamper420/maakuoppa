@@ -63,6 +63,13 @@ func _ready() -> void:
 	_make_effects()
 	Settings.watch("aid/aim", self, func(v: bool) -> void: _path_on = v)
 	Events.night_started.connect(func(_n: int) -> void: bow.sight_charge = 1.0)
+	Game.state_changed.connect(func(s: int, _prev: int) -> void:
+		if s == Game.State.MENU:
+			hide_weapons())
+
+
+func _exit_tree() -> void:
+	Models.clear_cache()
 
 
 # ================================================================== contract
@@ -128,10 +135,18 @@ func remove_item(item: Node3D) -> void:
 
 ## Everything that lies around. What is carried, in a hand or in the groove stays.
 func clear_loose() -> void:
+	if bow.loaded and bow.hand < 0 and not bow.stowed:
+		remove_item(bow.unload())
 	for k in range(_live.size() - 1, -1, -1):
 		var it := _live[k]
 		if it.hand < 0 and not it.stowed and it != bow.loaded:
 			remove_item(it)
+
+
+func hide_weapons() -> void:
+	for it: Item in [bow, pan]:
+		if it and it.hand < 0 and not it.stowed:
+			it.stow(it.slot)
 
 
 func bolts() -> Dictionary: return _bolts.duplicate()
@@ -236,7 +251,7 @@ func bite(item: Node3D) -> bool:
 func head() -> StringName: return _head
 
 
-## Next head there are bolts of (key T).
+## Next head there are bolts of.
 func cycle_head() -> StringName:
 	var k := HEAD_ORDER.find(_head)
 	for i in range(1, HEAD_ORDER.size() + 1):
@@ -284,7 +299,7 @@ func quiver_put(item: Node3D) -> bool:
 
 
 func repair_cost() -> Dictionary: return bow.repair_cost()
-func needs_repair() -> bool: return bow.broken()
+func needs_repair() -> bool: return bow.broken() or bow.wear >= 0.15
 func repair() -> bool: return bow.repair()
 func wear() -> float: return bow.wear
 
@@ -466,7 +481,8 @@ func _draw_path() -> void:
 	var mm := _path.multimesh
 	var n := 0
 	while n < DASHES:
-		for k in 3:
+		# Keep several marks between the slit and the first hunter.
+		for k in (1 if n < 7 else 3):
 			var w := Flight.advance(v, wind, 0.016)
 			p += (v + w) * 0.008
 			v = w

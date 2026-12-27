@@ -11,6 +11,18 @@ const BAKE := "res://camp/bake/"
 signal bunk_used(hand: int)
 signal notebook_used(hand: int)
 signal warmer_used(hand: int)
+signal tin_used(hand: int)
+
+const STASH_SLOTS := {
+	&"wire": 1, &"battery": 2, &"carbon": 3, &"hydraulic": 4,
+	&"optic": 5, &"antenna": 6, &"wood": 7, &"shard": 8,
+	&"puolukka": 9, &"sammal": 10, &"ration": 11, &"mushroom": 12,
+}
+const SLOT_WARMER := 13
+const SLOT_WOOL := 14
+const SLOT_MAP := 15
+const SLOT_EAR := 16
+const BUNK_COOLDOWN := 0.75
 
 var hatch_open := 0.0            # 0 shut .. 1 as far as it goes
 var shutter_open := 0.0
@@ -28,6 +40,7 @@ var shutter_handle: Handle
 var bunk: Handle
 var notebook: Handle
 var warmer: Handle
+var tin: Handle
 var lamp: OmniLight3D
 
 var _lid_angle := 0.0
@@ -45,6 +58,11 @@ var _load := 0.0                 # weight on the roof, fading
 var _load_pos := Vector3.ZERO
 var _creak := 0.0
 var _bunk_pull := Vector3.ZERO
+var _bunk_fired := false
+var _bunk_cd := 0.0
+var _env_timer := 0.0
+var _inside_temp := -14.0
+var _weather_hint := {temperature = -14.0, cloud = 0.35, moon = 0.75, snowfall = 0.0}
 var _mats: Array[ShaderMaterial] = []
 var _shown := true
 var _openings := Vector2(-1, -1)
@@ -59,6 +77,10 @@ func _ready() -> void:
 	_build_room()
 	_dress()
 	Events.machine_step.connect(_on_machine_step)
+
+
+func _exit_tree() -> void:
+	clear_cache()
 
 
 # ------------------------------------------------------------------ queries
@@ -83,19 +105,98 @@ func _process(delta: float) -> void:
 	_drive_shutter(delta)
 	_load = move_toward(_load, 0.0, delta * 0.7)
 	_scrape = maxf(_scrape - delta, 0.0)
+	_bunk_cd = maxf(_bunk_cd - delta, 0.0)
 	var cam := get_viewport().get_camera_3d()
+	var became_shown := false
 	if cam:
 		var l := to_local(cam.global_position)
-		var near := contains(cam.global_position) or (l.length() < 14.0 and (hatch_open > 0.0 or shutter_open > 0.0))
+		var near := contains(cam.global_position) or (l.length() < 24.0 and (hatch_open > 0.0 or shutter_open > 0.0))
 		if near != _shown:
 			_shown = near
 			room.visible = near
+			became_shown = near
 	if _shown:
 		var o := Vector2(shutter_open, clampf(hatch_open * 1.3, 0.0, 1.0))
 		if o != _openings:
 			_openings = o
 			for m in _mats:
 				m.set_shader_parameter("openings", o)
+		_env_timer += delta
+		if became_shown or _env_timer >= 0.25:
+			var step := _env_timer
+			_env_timer = 0.0
+			_update_env(step, false)
+
+
+func reset_handles() -> void:
+	_bunk_cd = 0.0
+	_bunk_fired = false
+
+
+func set_weather(w: Dictionary) -> void:
+	_weather_hint = w.duplicate()
+	_update_env(0.0, true)
+
+
+## Updates shelf counts, upgrade props, thermometer and sky bounce on the dugout shaders.
+func sync_visuals(stash: Dictionary, flags := {}, upgrades := {}) -> void:
+	var counts := PackedFloat32Array()
+	counts.resize(24)
+	for kind: StringName in STASH_SLOTS:
+		counts[STASH_SLOTS[kind]] = float(maxi(0, int(stash.get(kind, 0))))
+	var has_warm := has_warmer or bool(upgrades.get(&"bed_warmer", false)) or bool(upgrades.get(&"warmer", false)) or _has_arms_upgrade([&"bed_warmer", &"warmer", &"bedwarmer"])
+	var has_wool := int(stash.get(&"wool", 0)) > 0 or bool(flags.get(&"wool", false)) or bool(upgrades.get(&"mitten_lining", false)) or _has_arms_upgrade([&"mitten_lining"])
+	var has_map := bool(flags.get(&"map", false)) or bool(upgrades.get(&"map", false))
+	var has_ear := bool(upgrades.get(&"listening_antenna", false)) or bool(upgrades.get(&"ear", false)) or _has_arms_upgrade([&"listening_antenna", &"ear"])
+	counts[SLOT_WARMER] = 1.0 if has_warm else 0.0
+	counts[SLOT_WOOL] = 1.0 if has_wool else 0.0
+	counts[SLOT_MAP] = 1.0 if has_map else 0.0
+	counts[SLOT_EAR] = 1.0 if has_ear else 0.0
+	if inside_mat:
+		inside_mat.set_shader_parameter("counts", counts)
+	_update_env(0.0, true)
+
+
+func _has_arms_upgrade(ids: Array[StringName]) -> bool:
+	for id: StringName in ids:
+		if Game.ask(Game.arms, &"has_upgrade", [id], false):
+			return true
+	return false
+
+
+func _update_env(delta: float, snap: bool) -> void:
+	var out_temp := float(Game.ask(Game.atmosphere, &"temperature", [], float(_weather_hint.get("temperature", -14.0))))
+	var sheltered := clampf(out_temp * 0.2 + 3.0, -6.0, 2.0) + (4.5 if warmer_on else 0.0)
+	var target_temp := lerpf(out_temp, sheltered, sealed())
+	if snap:
+		_inside_temp = target_temp
+	else:
+		_inside_temp = lerpf(_inside_temp, target_temp, 1.0 - exp(-maxf(delta, 0.0) * 0.6))
+	if inside_mat:
+		inside_mat.set_shader_parameter("temperature", _inside_temp)
+	var sky := _sky_color()
+	for m in _mats:
+		m.set_shader_parameter("sky_color", sky)
+
+
+func _sky_color() -> Vector3:
+	var snow_mat: Variant = Game.ask(Game.atmosphere, &"snow_material", [], null)
+	if snow_mat is ShaderMaterial:
+		var up: Variant = (snow_mat as ShaderMaterial).get_shader_parameter("amb_up")
+		if up is Vector3 and (up as Vector3).length_squared() > 0.0001:
+			var low: Variant = (snow_mat as ShaderMaterial).get_shader_parameter("amb_low")
+			var moon_a: Variant = (snow_mat as ShaderMaterial).get_shader_parameter("amb_moon")
+			var c: Vector3 = (up as Vector3) * 0.72 + ((low as Vector3) if low is Vector3 else (up as Vector3)) * 0.28 + ((moon_a as Vector3) if moon_a is Vector3 else Vector3.ZERO) * 0.22
+			return c.clamp(Vector3(0.03, 0.04, 0.06), Vector3(0.85, 0.90, 0.95))
+	var w: Dictionary = Game.ask(Game.atmosphere, &"weather", [], _weather_hint)
+	var hour := float(Game.ask(Game.atmosphere, &"hour", [], 22.0))
+	var moon := float(w.get("moon", 0.75))
+	var cloud := float(w.get("cloud", 0.35))
+	var snow_f := float(w.get("snowfall", 0.0))
+	var dawn := smoothstep(28.9, 30.3, hour)
+	var brightness := lerpf(0.55, 1.15, moon * (1.0 - 0.35 * snow_f)) * lerpf(0.85, 1.15, cloud)
+	var fallback := Vector3(0.115, 0.15, 0.21) * brightness + Vector3(0.24, 0.31, 0.42) * dawn
+	return fallback.clamp(Vector3(0.03, 0.04, 0.06), Vector3(0.85, 0.90, 0.95))
 
 
 func _drive_lid(delta: float) -> void:
@@ -174,7 +275,9 @@ func _on_lid_moved(hand: int, palm: Transform3D, delta: float, h: Handle) -> voi
 		_pull_angle = _lid_angle
 	var want: float
 	if h == hatch_in and _pull_angle > 1.0:
-		want = _pull_angle - palm.origin.distance_to(_pull_from) * 3.4       # hauling in the cord
+		var move_local := to_local(palm.origin) - to_local(_pull_from)
+		var pull := maxf(move_local.dot(Vector3(0.0, -0.82, -0.57).normalized()), 0.0)
+		want = _pull_angle - pull * 4.0       # hauling the cord downward and inward
 	else:
 		var l := (lid.get_parent() as Node3D).to_local(palm.origin)
 		want = atan2(l.y + (0.08 if h == hatch_in else -0.05), maxf(l.x, 0.02)) if l.x > 0.0 else Plan.LID_OPEN
@@ -365,7 +468,9 @@ func _collision() -> void:
 	_box(self, Vector3(0, P.SLIT_HIGH + 0.1, -P.HZ - t * 0.5), Vector3(P.HX * 2 + t * 2, 0.2, t))
 	# roof: solid enough for a hundred and eighty kilos; the underside a little higher than the poles, for hats
 	var tilt := Basis(Vector3.RIGHT, atan2(P.CEIL_FRONT - P.CEIL_BACK, P.HZ * 2))
-	_box(self, Vector3(0, (P.CEIL_FRONT + P.CEIL_BACK) * 0.5 + 0.235, 0.0), Vector3(P.HX * 2 + t * 2, 0.2, P.HZ * 2 + 0.5), tilt)
+	# Stop at the room wall. A rear overhang catches the standing capsule
+	# half a metre up the ramp, before the player can step under the lintel.
+	_box(self, Vector3(0, (P.CEIL_FRONT + P.CEIL_BACK) * 0.5 + 0.235, -0.15), Vector3(P.HX * 2 + t * 2, 0.2, P.HZ * 2 + 0.2), tilt)
 	# firing step, with a slope a boot can take
 	_box(self, Vector3(0, P.FLOOR + P.STEP_H * 0.5, (-P.HZ + P.STEP_Z) * 0.5), Vector3(P.HX * 2, P.STEP_H, P.STEP_Z + P.HZ))
 	var sr := 0.42
@@ -478,6 +583,10 @@ static func outside_material() -> ShaderMaterial:
 	return _outside
 
 
+static func clear_cache() -> void:
+	_outside = null
+
+
 func _show(id: String, parent: Node3D, mat: Material, shadow: bool) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = id.to_pascal_case()
@@ -518,8 +627,8 @@ func _build_lid() -> void:
 	cs.position = Vector3(Plan.LID_HX, 0.0, 1.02)
 	lid_body.add_child(cs)
 	lid.add_child(lid_body)
-	hatch_out = _handle(lid, Vector3(Plan.LID_HX * 2 - 0.14, 0.07, 1.25), 0.14, "Hatch")
-	hatch_in = _handle(self, Vector3.ZERO, 0.14, "Hatch")
+	hatch_out = _handle(lid, Vector3(Plan.LID_HX * 2 - 0.14, 0.07, 1.25), 0.24, "Hatch")
+	hatch_in = _handle(self, Vector3.ZERO, 0.24, "Hatch")
 	for h: Handle in [hatch_out, hatch_in]:
 		h.break_distance = 0.7
 		h.moved.connect(_on_lid_moved.bind(h))
@@ -545,10 +654,24 @@ func _build_shutter() -> void:
 	shutter_body.add_child(cs)
 	shutter.add_child(shutter_body)
 	_shutter_grip = Plan.SLIT_HX - 0.12
-	shutter_handle = _handle(shutter, Vector3(_shutter_grip, 0, 0.05), 0.09, "Shutter")
+	shutter_handle = _handle(shutter, Vector3(_shutter_grip, 0, 0.05), 0.17, "Shutter")
 	shutter_handle.pose = &"pinch"
 	shutter_handle.moved.connect(_on_shutter_moved)
 	shutter_handle.pressed.connect(press_shutter)
+
+
+func _release_hand(h: Handle, hand: int) -> void:
+	if hand >= 0 and h.hand == hand:
+		Game.ask(Game.player, &"drop", [hand])
+		if h.hand == hand:
+			h.let_go(hand, Vector3.ZERO, Vector3.ZERO)
+
+
+func _emit_bunk(hand: int) -> void:
+	if _bunk_cd > 0.0:
+		return
+	_bunk_cd = BUNK_COOLDOWN
+	bunk_used.emit(hand)
 
 
 func _build_room() -> void:
@@ -557,28 +680,46 @@ func _build_room() -> void:
 	add_child(room)
 	bunk = _handle(room, Vector3(Plan.BUNK.get_center().x + 0.2, Plan.BUNK.end.y + 0.08, 0.15), 0.2, "Lie down")
 	bunk.break_distance = 0.6
-	bunk.taken.connect(func(_h: int) -> void: _bunk_pull = Vector3.INF)
+	bunk.taken.connect(func(_h: int) -> void:
+		_bunk_pull = Vector3.INF
+		_bunk_fired = false)
 	bunk.moved.connect(func(h: int, palm: Transform3D, _d: float) -> void:
+		if _bunk_fired:
+			return
 		if _bunk_pull == Vector3.INF:
 			_bunk_pull = palm.origin
 		elif _bunk_pull.distance_to(palm.origin) > 0.28:      # the blanket is drawn over him
-			_bunk_pull = palm.origin
-			bunk_used.emit(h))
-	bunk.pressed.connect(func(h: int) -> void: bunk_used.emit(h))
+			_bunk_fired = true
+			_release_hand(bunk, h)
+			_emit_bunk(h))
+	bunk.pressed.connect(func(h: int) -> void:
+		_release_hand(bunk, h)
+		_emit_bunk(h))
 	notebook = _handle(room, Vector3(-1.36, -0.72, -0.98), 0.12, "Notebook")
-	notebook.pressed.connect(func(h: int) -> void: notebook_used.emit(h))
+	notebook.pressed.connect(func(h: int) -> void:
+		_release_hand(notebook, h)
+		notebook_used.emit(h))
 	notebook.taken.connect(func(h: int) -> void:
-		if Game.xr_active:
-			notebook_used.emit(h))
+		_release_hand(notebook, h)
+		notebook_used.emit(h))
 	warmer = _handle(room, Vector3(-1.1, Plan.BUNK.end.y + 0.12, 1.02), 0.12, "Bed-warmer")
 	warmer.enabled = false
-	warmer.pressed.connect(func(h: int) -> void: warmer_used.emit(h))
+	warmer.pressed.connect(func(h: int) -> void:
+		_release_hand(warmer, h)
+		warmer_used.emit(h))
 	warmer.taken.connect(func(h: int) -> void:
-		if Game.xr_active:
-			warmer_used.emit(h))
+		_release_hand(warmer, h)
+		warmer_used.emit(h))
+	tin = _handle(room, Vector3(0.72, Plan.SHELF.position.y + 0.86, Plan.SHELF.position.z + 0.10), 0.18, "Take food")
+	tin.pressed.connect(func(h: int) -> void:
+		_release_hand(tin, h)
+		tin_used.emit(h))
+	tin.taken.connect(func(h: int) -> void:
+		_release_hand(tin, h)
+		tin_used.emit(h))
 	lamp = OmniLight3D.new()
 	lamp.position = Plan.LED
-	lamp.light_color = Color(0.86, 0.92, 1.0)
+	lamp.light_color = Color(1.0, 0.78, 0.52)
 	lamp.light_energy = 0.35
 	lamp.omni_range = 3.4
 	lamp.omni_attenuation = 1.4

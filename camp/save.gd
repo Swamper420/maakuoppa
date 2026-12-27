@@ -8,6 +8,8 @@ const TEST := "user://campaign_test.json"
 
 ## Test runs never touch the real campaign: --fresh-settings, and --night, which starts in the middle.
 static func path() -> String:
+	if Game.has_arg("bot"):
+		return "user://campaign_bot_%d.json" % OS.get_process_id()
 	return TEST if Game.has_arg("fresh-settings") or Game.has_arg("night") else REAL
 
 
@@ -29,9 +31,25 @@ static func write(data: Dictionary, at := path()) -> bool:
 		push_error("campaign not saved: " + error_string(err))
 		return false
 	if not _read_one(at).is_empty():      # never let a damaged file replace a good backup
-		DirAccess.rename_absolute(at, at + ".bak")
+		if FileAccess.file_exists(at + ".bak"):
+			err = DirAccess.remove_absolute(at + ".bak")
+			if err != OK:
+				push_error("campaign backup not removed: " + error_string(err))
+				return false
+		err = DirAccess.rename_absolute(at, at + ".bak")
+		if err != OK:
+			push_error("campaign backup not saved: " + error_string(err))
+			return false
+	elif FileAccess.file_exists(at):
+		err = DirAccess.remove_absolute(at)
+		if err != OK:
+			push_error("campaign file not replaced: " + error_string(err))
+			return false
 	err = DirAccess.rename_absolute(at + ".tmp", at)
-	return err == OK
+	if err != OK:
+		push_error("campaign not moved into place: " + error_string(err))
+		return false
+	return true
 
 
 ## The saved campaign, the backup when the file is damaged, or {}.

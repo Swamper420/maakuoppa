@@ -26,12 +26,20 @@ func build() -> void:
 	s.add_child(_back)
 
 
+## Strip markdown links, emphasis and inline formatting for plain display.
+static func clean_line(s: String) -> String:
+	var re_link := RegEx.create_from_string("\\[([^\\]]*)\\]\\(([^)]*)\\)")
+	var re_ital := RegEx.create_from_string("\\*([^*\\s](?:[^*]*[^*\\s])?)\\*")
+	var out := re_link.sub(s.trim_prefix("- ").trim_prefix("* "), "$1, $2", true)
+	out = out.replace("**", "").replace("`", "").replace("<", "").replace(">", "")
+	return re_ital.sub(out, "$1", true)
+
+
 ## The modules keep their credits as short markdown lists and tables; print them as plain text.
 func _markdown(v: VBoxContainer, t: String, m: String) -> void:
 	v.add_child(Look.gap(20))
 	v.add_child(Look.label({"ui": "Print", "world": "Land and forest", "atmosphere": "Sky and snow", "player": "Pekka", "arms": "Arms and tools", "machines": "Machines", "camp": "The dugout", "audio": "Sound"}[m], "Group"))
 	v.add_child(Look.gap(2))
-	var re := RegEx.create_from_string("\\[([^\\]]*)\\]\\(([^)]*)\\)")
 	var para := ""
 	for raw in (t + "\n\n").split("\n"):
 		var s := raw.strip_edges()
@@ -44,7 +52,7 @@ func _markdown(v: VBoxContainer, t: String, m: String) -> void:
 			continue
 		if table:
 			s = "  ".join(Array(s.split("|", false)).map(func(c: String) -> String: return c.strip_edges()).filter(func(c: String) -> bool: return c != ""))
-		s = re.sub(s.trim_prefix("- ").trim_prefix("* "), "$1, $2", true).replace("**", "").replace("`", "").replace("<", "").replace(">", "")
+		s = clean_line(s)
 		para += ("" if para == "" else " ") + s
 
 

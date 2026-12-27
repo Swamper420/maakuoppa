@@ -1,6 +1,5 @@
 extends "res://arms/thing.gd"
-## The Mättääjä-3000: state, feel, and the numbers of the shot. The same machine underneath for VR hands and for
-## the desktop, which only supplies the hands.
+## The Mättääjä-3000. Physical draw and assisted loading share a latch and quiver.
 
 const Geo := preload("res://arms/geo.gd")
 const Flight := preload("res://arms/flight.gd")
@@ -12,8 +11,11 @@ const SPEED := 46.0
 const BREAK := 0.62              # trigger travel at which the peg lifts the string: a point one learns
 const WALL := 0.46               # where resistance starts
 const DRY := 0.35                # let go beyond this part of the draw and it counts as a dry fire
-const RISK := 1.05               # past full draw the ski may split
-const SPAN := 2.6                # seconds, desktop
+const RISK := 1.14               # past full draw the ski may split
+const OVERDRAW_GRACE := 0.85     # seconds of escalating warning past RISK before snap risk begins
+const RAIL_BACK := Vector3(0, Geo.AXIS_Y, Geo.LATCH_Z - 0.004)
+const RAIL_FRONT := Vector3(0, Geo.AXIS_Y, Geo.LATCH_Z - 0.004 - Geo.BOLT_LENGTH)
+const SPAN := 2.6                # seconds, assisted draw
 const LOAD := 1.35
 const REPAIR := 7.0
 
@@ -45,8 +47,9 @@ var _rng := RandomNumberGenerator.new()
 var _lens: MeshInstance3D
 var _shown := {}
 var _mend_t := 0.0
+var _mend_prompt_cd := 0.0
 
-# desktop
+# assisted loading and bot poses
 var _aim := 0.0
 var _work := 0.0                 # blend into the working pose
 var _work_p := 0.0
@@ -78,16 +81,17 @@ func build(owner_module: Node) -> void:
 	reach = 0.05
 	half = 0.03
 	sink = 0.035
-	flat = Vector3.RIGHT
 	level = 0.8
 	flat = Vector3.UP
 	fore = BowGrip.new()
 	fore.name = "ForeEnd"
 	fore.position = Vector3(0, 0.03, -0.28)
+	fore.break_distance = 0.42
 	string = BowGrip.new()
 	string.name = "String"
 	string.is_string = true
 	string.pose = &"bow"
+	string.break_distance = 0.60
 	for g: BowGrip in [fore, string]:
 		g.bow = self
 		add_child(g)
@@ -140,7 +144,11 @@ func loudness() -> float:
 
 
 func span_time() -> float:
-	return SPAN * (1.0 + arms.stat(&"span")) * (1.0 + 0.9 * arms.weakness()) * (0.75 if Settings.value("access/easy_span") else 1.0)
+	return SPAN * maxf(1.0 + arms.stat(&"span"), 0.25) * (1.0 + 0.9 * arms.weakness()) * (0.75 if Settings.value("access/easy_span") else 1.0)
+
+
+func load_time() -> float:
+	return LOAD * maxf(1.0 + arms.stat(&"load"), 0.4)
 
 
 ## Seconds to have it in the hands from the back.
@@ -201,19 +209,25 @@ func offers(g: Handle, i: int) -> bool:
 	if stowed or not visible:
 		return false
 	if g == string:
-		if phase == Phase.LATCHED or phase == Phase.BROKEN:
+		if _working or phase == Phase.LATCHED or phase == Phase.BROKEN:
 			return false
 		# both hands, one on the stock. With the light bowstring the bow may also lie somewhere.
 		return (hand >= 0 and hand != i) or (hand < 0 and Settings.value("access/easy_span"))
 	return hand >= 0 and hand != i
 
 
+func is_two_handed() -> bool:
+	return hand >= 0 and (fore.hand >= 0 or string.hand >= 0)
+
+
 func second_grip(i: int, palm: Vector3) -> Node3D:
 	var a := string.grab_distance(palm, i)
 	var b := fore.grab_distance(palm, i)
-	if minf(a, b) > 0.09:
-		return null
-	return string if a <= b else fore
+	if a <= 0.09 and a <= b:
+		return string
+	if b <= 0.14:
+		return fore
+	return null
 
 
 func grip_taken(g: Handle, _i: int) -> void:
@@ -232,19 +246,19 @@ func grip_taken(g: Handle, _i: int) -> void:
 
 func grabbed(i: int) -> void:
 	super(i)
+	if loaded: loaded.visible = true
 	_smooth_set = false
 	_trigger_free = false
 
 
 func let_go(i: int, velocity: Vector3, spin: Vector3) -> void:
-	_working = false
-	_drop_desk_bolt()
+	desk_work_cancel()
 	super(i, velocity, spin)
 
 
 func stow(s: StringName) -> void:
-	_working = false
-	_drop_desk_bolt()
+	desk_work_cancel()
+	if loaded: loaded.visible = false
 	super(s)
 
 
@@ -265,17 +279,19 @@ func held(i: int, palm: Transform3D, delta: float) -> void:
 	var steady: bool = two or (desk and not _working)
 	_sway_t += delta
 	var calm: bool = Settings.value("access/reduce_motion")
-	var sway: float = (0.0024 if steady else 0.0085) * (1.0 + 1.6 * arms.weakness()) * (0.0 if calm else 1.0)
-	var droop: float = 0.0 if steady else -0.022
+	var steady_bonus := clampf(1.0 - arms.stat(&"steady"), 0.25, 1.0)
+	var sway: float = (0.0024 if steady else 0.0085) * (1.0 + 1.6 * arms.weakness()) * steady_bonus * (0.0 if calm else 1.0)
+	var droop: float = 0.0 if steady else -0.022 * steady_bonus
 	var a := Vector3(droop + sway * (sin(_sway_t * 1.31) + 0.6 * sin(_sway_t * 2.9 + 1.0) + 0.25 * sin(_sway_t * 7.3)),
 		sway * (sin(_sway_t * 1.03 + 2.0) + 0.6 * sin(_sway_t * 2.3)), sway * 0.6 * sin(_sway_t * 0.9))
 	want.basis = want.basis * Basis.from_euler(a)
 	if not _smooth_set or _smooth.origin.distance_to(want.origin) > 0.45 or _smooth.basis.z.dot(want.basis.z) < 0.6:
 		_smooth = want
 		_smooth_set = true
-	# three kilos follow late, and later when one hand turns them
-	var tp := 0.016 if desk else (0.014 if two else 0.028)
-	var tr := 0.045 if desk else (0.030 if two else 0.075)
+	# three kilos follow late, and later when one hand turns them; a sling braces the weight
+	var brisk := clampf(1.0 - 0.5 * arms.stat(&"ready"), 0.5, 1.0)
+	var tp := (0.016 if desk else (0.014 if two else 0.028)) * brisk
+	var tr := (0.045 if desk else (0.030 if two else 0.075)) * brisk
 	_smooth.origin = _smooth.origin.lerp(want.origin, 1.0 - exp(-delta / tp))
 	_smooth.basis = Basis(_smooth.basis.get_rotation_quaternion().slerp(want.basis.get_rotation_quaternion(), 1.0 - exp(-delta / tr)))
 	var out := _smooth
@@ -294,13 +310,13 @@ func trigger(_i: int, value: float) -> void:
 		haptic(hand, 0.12, 0.012)
 	var before := _trigger
 	_trigger = value
-	if _trigger_free and before < brk and value >= brk:
+	if not _working and _trigger_free and before < brk and value >= brk:
 		_trigger_free = false
 		_let_off()
 
 
 func trigger_pressed(_i: int) -> void:
-	# a mouse button has no travel
+	# Bot input has no trigger travel.
 	if not Game.xr_active and _trigger_free and not _working:
 		_trigger = 1.0
 		_trigger_free = false
@@ -322,7 +338,7 @@ func pull(palm: Transform3D, delta: float) -> void:
 		_pull_offset = p.z - Geo.BRACE_Z - travel
 	var easy: bool = Settings.value("access/easy_span")
 	var want := (p.z - Geo.BRACE_Z - _pull_offset) * (2.0 if easy else 1.0)
-	draw_to(want, delta, 1.0 if easy else 1.13)
+	draw_to(want, delta, 1.0 if easy else 1.22)
 
 
 ## Moves the string towards a travel in metres. The nearer to full draw, the slower it follows the hand.
@@ -335,7 +351,7 @@ func draw_to(want: float, delta: float, limit := 1.0) -> void:
 		if travel < Geo.DRAW * 0.997 and want >= Geo.DRAW and travel > Geo.DRAW * 0.985:
 			travel = Geo.DRAW
 		if travel >= Geo.DRAW * 0.997:
-			_latch()
+			_latch(want / Geo.DRAW)
 		_strain(travel / Geo.DRAW, delta)
 	elif phase == Phase.LATCHED:
 		_over = want / Geo.DRAW
@@ -346,8 +362,12 @@ func draw_to(want: float, delta: float, limit := 1.0) -> void:
 			travel = Geo.DRAW
 		if _over > RISK:
 			_over_t += delta
-			if Settings.value("game/overdraw") and _over_t > 0.35:
-				var rate := (0.35 + 9.0 * (_over - RISK)) * (1.0 + 3.0 * wear) * maxf(1.0 + arms.stat(&"wear"), 0.3)
+			var warn := clampf(_over_t / OVERDRAW_GRACE, 0.0, 1.0)
+			if _haptic_t == 0.0:
+				haptic(string.hand, clampf(0.55 + 0.45 * warn, 0.0, 1.0), 0.04)
+				haptic(hand, clampf(0.40 + 0.60 * warn, 0.0, 1.0), 0.04)
+			if Settings.value("game/overdraw") and _over_t > OVERDRAW_GRACE:
+				var rate := (0.75 + 12.0 * (_over - RISK)) * (1.0 + 3.0 * wear) * maxf(1.0 + arms.stat(&"wear"), 0.3)
 				if _rng.randf() < 1.0 - exp(-rate * delta):
 					snap()
 		else:
@@ -355,14 +375,26 @@ func draw_to(want: float, delta: float, limit := 1.0) -> void:
 	_push()
 
 
-func _latch() -> void:
+func _latch(want_ratio := 1.0) -> void:
 	travel = Geo.DRAW
 	phase = Phase.LATCHED
-	_over = 1.0
+	_over = maxf(want_ratio, 1.0)
+	_over_t = 0.0
 	_trigger_free = _trigger < 0.25
-	haptic(hand, 1.0, 0.03)
-	haptic(string.hand, 1.0, 0.03)
+	var sh := string.hand
+	haptic(hand, 1.0, 0.035)
+	haptic(sh, 1.0, 0.035)
 	Events.bow_latched.emit(global_transform * nock_point())
+	if sh >= 0 and want_ratio <= 1.10:
+		_free_string.call_deferred(sh)
+
+
+func _free_string(h: int) -> void:
+	if string.hand != h:
+		return
+	Game.ask(Game.player, &"drop", [h])
+	if string.hand == h:
+		string.let_go(h, Vector3.ZERO, Vector3.ZERO)
 
 
 func string_released(_i: int) -> void:
@@ -449,18 +481,43 @@ func wants_bolt() -> bool:
 	return phase == Phase.LATCHED and loaded == null and visible and not stowed
 
 
-func seat(b: Node3D) -> void:
-	if not wants_bolt():
+## Distance and alignment of a bolt transform relative to the rail segment (nock to muzzle).
+func rail_fit(xf: Transform3D) -> Dictionary:
+	var local := global_transform.affine_inverse() * xf
+	var p := local.origin
+	var radial := Vector2(p.x, p.y - Geo.AXIS_Y).length()
+	var along_err := maxf(maxf(RAIL_FRONT.z - p.z, p.z - RAIL_BACK.z), 0.0)
+	var straight := local.basis.z.normalized().dot(Vector3.BACK)
+	return {radial = radial, along_err = along_err, dist = sqrt(radial * radial + along_err * along_err), straight = straight}
+
+
+func try_seat_bolt(bolt: Item) -> bool:
+	if not wants_bolt() or bolt == null or not is_instance_valid(bolt) or bolt.kind != &"bolt":
+		return false
+	if bolt.get("broken") or bolt.get("seated") or bolt.get("flying"):
+		return false
+	var fit := rail_fit(bolt.global_transform)
+	if fit.radial < 0.09 and fit.along_err <= 0.05 and fit.straight > 0.62:
+		seat(bolt)
+		return true
+	return false
+
+
+func seat(b: Node3D, restoring := false) -> void:
+	if not restoring and not wants_bolt():
 		return
 	var h: int = b.hand
 	loaded = b
 	b.seated = true
 	b.stowed = false
-	b.visible = true
+	b.visible = not stowed
 	b.freeze = true
 	b.collision_layer = 0
+	b.set_physics_process(false)
+	b.set_process(false)
 	b._view(true)
 	b.global_transform = global_transform * seat_pose()
+	if restoring: return
 	haptic(h, 0.7, 0.025)
 	haptic(hand, 0.35, 0.02)
 	Events.bolt_seated.emit(b.global_position)
@@ -613,16 +670,36 @@ func _field_parts() -> Array:
 func _mend_in_hand(delta: float) -> void:
 	if not Game.xr_active:
 		return
+	_mend_prompt_cd = maxf(_mend_prompt_cd - delta, 0.0)
 	var other: Variant = Game.ask(Game.player, &"held", [1 - hand])
-	if other is Item and other.kind == &"wood" and to_local(other.global_position).distance_to(Geo.PROD + Vector3(0.12, 0, 0)) < 0.16:
-		_mend_t += delta
-		if fmod(_mend_t, 0.4) < delta:
-			haptic(1 - hand, 0.4, 0.03)
-		if _mend_t > REPAIR * 0.6:
-			_mend_t = 0.0
-			_mend()
-	else:
-		_mend_t = maxf(_mend_t - delta, 0.0)
+	if other is Item and other.kind == &"wood":
+		var dist := to_local(other.global_position).distance_to(Geo.PROD + Vector3(0.12, 0, 0))
+		if dist < 0.45:
+			var has_wire := not _field_parts().is_empty()
+			if not has_wire:
+				_mend_t = maxf(_mend_t - delta, 0.0)
+				if _mend_prompt_cd <= 0.0:
+					Events.prompt.emit("Needs copper wire to bind the ski.", 3.0)
+					_mend_prompt_cd = 5.0
+				return
+			if dist < 0.16:
+				if _mend_t == 0.0 and _mend_prompt_cd <= 0.0:
+					Events.prompt.emit("Hold the stake to the split ski to bind it.", 3.0)
+					_mend_prompt_cd = 5.0
+				_mend_t += delta
+				if fmod(_mend_t, 0.4) < delta:
+					haptic(1 - hand, 0.4, 0.03)
+				if _mend_t > REPAIR * 0.6:
+					_mend_t = 0.0
+					if _mend():
+						Events.prompt.emit("Ski bound.", 2.0)
+			else:
+				_mend_t = maxf(_mend_t - delta, 0.0)
+				if _mend_prompt_cd <= 0.0:
+					Events.prompt.emit("Hold the stake to the split ski to bind it.", 3.0)
+					_mend_prompt_cd = 5.0
+			return
+	_mend_t = maxf(_mend_t - delta, 0.0)
 
 
 func _mend() -> bool:
@@ -633,19 +710,24 @@ func _mend() -> bool:
 		if it.hand >= 0:
 			Game.ask(Game.player, &"drop", [it.hand])
 		arms.remove_item(it)
-	return repair()
+	if repair():
+		Game.ask(Game.audio, &"play", [&"camp/install", global_position, -4.0])
+		return true
+	return false
 
 
-# ---- desktop
+# ---- assisted loading
 func desk_work_time() -> float:
+	if string.hand >= 0:
+		return 0.0
 	if _working:
 		return _work_total
 	if phase == Phase.BROKEN:
 		return 0.0 if _field_parts().is_empty() else REPAIR
 	var has_bolt: bool = loaded == null and arms.bolt_count() > 0
 	if phase == Phase.LATCHED:
-		return LOAD if has_bolt else 0.0
-	return span_time() + (LOAD if has_bolt else 0.0)
+		return load_time() if has_bolt else 0.0
+	return span_time() + (load_time() if has_bolt else 0.0)
 
 
 func desk_work(t: float) -> void:
@@ -671,13 +753,16 @@ func desk_work(t: float) -> void:
 			_strain(travel / Geo.DRAW, get_process_delta_time())
 			_push()
 	elif loaded == null and phase == Phase.LATCHED:
-		var k := (now - _work_span) / LOAD
+		var k := (now - _work_span) / load_time()
 		if _desk_bolt == null and k > 0.38:
 			_desk_bolt = arms.quiver_take(1 - hand if hand >= 0 else 0)
 			if _desk_bolt:
 				_desk_bolt.freeze = true
 				_desk_bolt.collision_layer = 0
 				_desk_bolt._view(true)
+		if _desk_bolt and Game.xr_active:
+			var above := Vector3(0, 0.11, 0.07) * (1.0 - smoothstep(0.38, 0.86, k))
+			_desk_bolt.global_transform = global_transform * seat_pose().translated(above)
 		if _desk_bolt and k > 0.86:
 			var b := _desk_bolt
 			_desk_bolt = null
@@ -710,7 +795,13 @@ func desk_work_cancel() -> void:
 	_working = false
 	_drop_desk_bolt()
 	if phase == Phase.DRAWING:
-		_spring_back()
+		if Game.xr_active:
+			# Easing off the assist button safely lets the string down.
+			phase = Phase.REST
+			travel = 0.0
+			_push()
+		else:
+			_spring_back()
 
 
 func _drop_desk_bolt() -> void:
@@ -766,7 +857,7 @@ func _work_hand(o: int, bow: Transform3D) -> Transform3D:
 		return _side(o, Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(0.10, 0.11 + 0.03 * c, -0.47 + 0.03 * cos(_work_p * 5.0))))
 	if _work_p < _work_span:
 		return under.interpolate_with(hook, smoothstep(0.0, 0.10, _work_p / _work_span))
-	var k := (_work_p - _work_span) / LOAD
+	var k := (_work_p - _work_span) / load_time()
 	# over the shoulder to the quiver, back with a bolt, laid in from behind the tip
 	var s := 1.0 if o == Defs.Hand.RIGHT else -1.0
 	var quiver := bow.affine_inverse() * Transform3D(Basis.from_euler(Vector3(1.9, 0, 0.3 * s)), Vector3(0.20 * s, -0.02, 0.10))
@@ -808,5 +899,5 @@ func load_state(d: Dictionary) -> void:
 	_buzz = 0.0
 	if phase == Phase.LATCHED and String(d.get("loaded", "")) != "":
 		var b: Node3D = arms.spawn_item(&"bolt", global_transform, {head = StringName(d.loaded), frozen = true})
-		seat(b)
+		seat(b, true)
 	refresh()

@@ -35,7 +35,7 @@ jobs:
           path: |
             ~/.cache/godot-ci
             ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
-          key: godot-${{ env.GODOT_RELEASE_TAG }}-linux-x86_64-slim-v1
+          key: godot-${{ env.GODOT_RELEASE_TAG }}-linux-x86_64-slim-v2
 
       - name: Install Godot ${{ env.GODOT_RELEASE_TAG }} and needed export templates
         if: steps.godot-cache.outputs.cache-hit != 'true'
@@ -56,6 +56,7 @@ jobs:
           # Extract only the 3 release templates we actually export (keeps cache ~4x smaller)
           unzip -oqj /tmp/templates.tpz \
             "templates/version.txt" \
+            "templates/icudt_godot.dat" \
             "templates/linux_release.x86_64" \
             "templates/linux_release.arm64" \
             "templates/windows_release_x86_64*.exe" \
@@ -69,7 +70,7 @@ jobs:
             .godot/imported
             .godot/uid_cache.bin
             .godot/global_script_class_cache.cfg
-          key: godot-import-${{ env.GODOT_RELEASE_TAG }}-${{ hashFiles('project.godot', '**/*.import', '**/*.webp', '**/*.png', '**/*.ogg', '**/*.wav') }}
+          key: godot-import-${{ env.GODOT_RELEASE_TAG }}-${{ hashFiles('project.godot', '**/*.import', '**/*.webp', '**/*.png', '**/*.jpg', '**/*.svg', '**/*.ttf', '**/*.glsl', '**/*.ogg', '**/*.wav') }}
           restore-keys: |
             godot-import-${{ env.GODOT_RELEASE_TAG }}-
 

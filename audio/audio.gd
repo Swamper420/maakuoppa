@@ -32,6 +32,7 @@ var canopy := 0.4
 var look := Vector3.FORWARD
 
 var _bus := {}
+var _added_buses: Array[StringName] = []
 var _reverb: AudioEffectReverb
 var _room: AudioEffectReverb
 var _mufflers := {}            # bus -> AudioEffectLowPassFilter
@@ -40,7 +41,6 @@ var _gain := {}
 var _slow := 0.0
 var _captions := false
 var _caption_last := {}
-var _focused := true
 var _space := -1.0
 var _title: AudioStreamPlayer
 var _title_want := -80.0
@@ -68,7 +68,6 @@ func _ready() -> void:
 	add_child(_title)
 	for key: String in VOLUME:
 		Settings.watch(key, self, func(v: float) -> void: _set_volume(VOLUME[key], v))
-	Settings.watch("audio/mute_unfocused", self, func(_v: bool) -> void: _apply_focus())
 	Settings.watch("access/sound_captions", self, func(v: bool) -> void: _captions = v)
 	Settings.watch("audio/directorate", self, func(v: int) -> void: speech.set_language(v))
 	_connect_events()
@@ -79,6 +78,20 @@ func _exit_tree() -> void:
 	for p in find_children("*", "", true, false):
 		if p is AudioStreamPlayer or p is AudioStreamPlayer3D:
 			p.stop()
+	for bus_name: StringName in _bus:
+		var idx := AudioServer.get_bus_index(bus_name)
+		if idx >= 0:
+			while AudioServer.get_bus_effect_count(idx) > 0:
+				AudioServer.remove_bus_effect(idx, 0)
+	for i in range(_added_buses.size() - 1, -1, -1):
+		var idx := AudioServer.get_bus_index(_added_buses[i])
+		if idx > 0:
+			AudioServer.remove_bus(idx)
+	_added_buses.clear()
+	_reverb = null
+	_room = null
+	_mufflers.clear()
+	_bus.clear()
 
 
 func _part(n: String, script: GDScript) -> Node3D:
@@ -99,6 +112,7 @@ func _build_buses() -> void:
 			AudioServer.add_bus()
 			i = AudioServer.bus_count - 1
 			AudioServer.set_bus_name(i, b[0])
+			_added_buses.append(b[0])
 		AudioServer.set_bus_send(i, b[1])
 		_bus[b[0]] = i
 		while AudioServer.get_bus_effect_count(i) > 0:
@@ -141,22 +155,7 @@ func _build_buses() -> void:
 func _set_volume(bus: StringName, v: float) -> void:
 	var i: int = _bus[bus]
 	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v * v, 0.00001)))      # squared: even steps to the ear
-	if bus == &"Master":
-		_apply_focus()
-	else:
-		AudioServer.set_bus_mute(i, v <= 0.0)
-
-
-func _apply_focus() -> void:
-	var hush := bool(Settings.value("audio/mute_unfocused")) and not _focused and not Game.xr_active
-	AudioServer.set_bus_mute(0, hush or float(Settings.value("audio/master")) <= 0.0)
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_IN:
-		_focused = what == NOTIFICATION_APPLICATION_FOCUS_IN
-		if voices:
-			_apply_focus()
+	AudioServer.set_bus_mute(i, v <= 0.0)
 
 
 ## Which bus a sound at pos belongs to now. place is a Bank enum.
@@ -186,6 +185,11 @@ func play_ui(sound: StringName) -> void:
 	var id := _resolve(Bank.UI.get(sound, sound))
 	if id != &"":
 		voices.play_flat(id)
+
+
+func play_chew(kind: StringName, pos := Vector3.INF) -> void:
+	if body:
+		body.chew(kind, pos)
 
 
 ## Directorate line from a machine (or any Node3D). Returns its length in seconds and emits Events.caption.
@@ -487,5 +491,5 @@ func _on_noise(pos: Vector3, radius: float, source: StringName) -> void:
 	elif source == &"clang" and voices.clock - _hit_at > 0.12:
 		if radius >= 38.0:
 			units.site_broke(pos)
-		elif radius >= 4.5 and radius <= 5.5:
-			voices.play(&"handle/metal", pos, 2.0, randf_range(0.85, 1.1))      # working at a bolt or a cable
+		elif radius <= 12.0:
+			voices.play(&"handle/metal", pos, 2.0, randf_range(0.85, 1.1))      # working at a bolt, cabinet or cable

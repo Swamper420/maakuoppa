@@ -1,5 +1,5 @@
 extends Node
-## aid/status: four figures. In the corner of the screen, or on the back of the free wrist in VR. Twice a second.
+## aid/status: four figures. On the back of the free wrist in VR. Twice a second.
 
 const Slip := preload("res://ui/field/slip.gd")
 const Card := preload("res://ui/field/card.gd")
@@ -7,7 +7,6 @@ const Look := preload("res://ui/look.gd")
 
 var slip: Control
 var card: Card
-var layer: CanvasLayer
 var _t := 0.0
 var _last := []
 
@@ -15,26 +14,21 @@ var _last := []
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	slip = Slip.new()
-	if Game.xr_active:
-		card = Card.new()
-		add_child(card)
-		card.setup(slip, 60)
-	else:
-		layer = CanvasLayer.new()
-		layer.layer = 40
-		layer.visible = false
-		layer.add_child(slip)
-		add_child(layer)
+	card = Card.new()
+	add_child(card)
+	card.setup(slip, 60)
 	Settings.watch("aid/status", self, func(on: bool) -> void:
 		set_process(on)
 		_last = []
 		_t = 0.0
 		if not on: _set_visible(false))
+	Settings.watch("access/text_scale", self, func(_v: Variant) -> void:
+		_last = []
+		_t = 0.0)
 
 
 func _set_visible(on: bool) -> void:
-	if card: card.visible = on
-	else: layer.visible = on
+	card.visible = on
 
 
 static func figures() -> Array:
@@ -60,17 +54,12 @@ func _process(delta: float) -> void:
 		if f != _last:
 			_last = f
 			slip.columns = f
-			if card:
-				card.refresh(0.00042)
-			else:
-				var w := Vector2(get_tree().root.size)
-				slip.unit = maxf(0.4, minf(w.x / 1600.0, w.y / 900.0))
-				slip.layout()
-				slip.position = Vector2(28.0 * slip.unit, w.y - slip.size.y - 28.0 * slip.unit).round()
+			card.refresh(0.00042)
 	if card and Game.player and Game.player.has_method("hand_transform"):
 		var i := 1 - int(Settings.value("vr/dominant_hand"))
 		var h: Transform3D = Game.player.hand_transform(i)
-		# lies on the back of the hand and the wrist, to be read like a watch: up is towards the thumb
-		var thumb := 1.0 if i == 0 else -1.0
+		# lies on the back of the forearm above the watch: matches player/watch.gd (-X up/12, -Z hand/3 on left)
+		var thumb := -1.0 if i == 0 else 1.0
 		var b := Basis(h.basis.z * thumb, h.basis.x * thumb, h.basis.y)
-		card.global_transform = Transform3D(b.orthonormalized(), h * Vector3(0, 0.045, 0.09))
+		var half_w := (card.quad.mesh as QuadMesh).size.x * 0.5
+		card.global_transform = Transform3D(b.orthonormalized(), h * Vector3(0.012 * thumb, 0.064, 0.155 + half_w))

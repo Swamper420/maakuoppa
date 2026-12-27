@@ -49,7 +49,13 @@ func _exit_tree() -> void:
 	for m in material:
 		for k in ["near_a", "near_b", "far_a", "far_b", "whole_a"]:
 			m.set_shader_parameter(k, null)
-	RenderingServer.call_on_render_thread(_free_all)
+	var owned := _owned.duplicate()
+	var shader := _shader
+	var rd := _rd
+	_owned.clear()
+	_shader = RID()
+	_pipe = RID()
+	RenderingServer.call_on_render_thread(_free_rd.bind(rd, owned, shader))
 
 
 static func available() -> bool:
@@ -412,17 +418,25 @@ func _create(list: Array[Dictionary]) -> void:
 var _owned: Array[Dictionary] = []
 
 
-func _free_all() -> void:
-	for w in _owned:
-		w.res_a.texture_rd_rid = RID()
+static func _free_rd(rd: RenderingDevice, owned: Array, shader: RID) -> void:
+	if rd == null:
+		return
+	for w: Dictionary in owned:
+		if w.res_a:
+			w.res_a.texture_rd_rid = RID()
 		if w.res_b:
 			w.res_b.texture_rd_rid = RID()
 		for id: RID in [w.a, w.b]:
 			if id.is_valid():
-				_rd.free_rid(id)                       # takes the uniform set along
+				rd.free_rid(id)                       # takes the uniform set along
 		w.a = RID()
-	_owned = []
-	if _shader.is_valid():
-		_rd.free_rid(_shader)                       # and the pipeline
+		w.b = RID()
+	if shader.is_valid():
+		rd.free_rid(shader)                       # and the pipeline
+
+
+func _free_all() -> void:
+	_free_rd(_rd, _owned, _shader)
+	_owned.clear()
 	_shader = RID()
 	_pipe = RID()

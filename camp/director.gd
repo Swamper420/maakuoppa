@@ -33,6 +33,7 @@ var _line_over := false
 var _shot_at := -1.0
 var _home_said := false
 var _stood_there := 0.0
+var _run := 0
 
 
 func _ready() -> void:
@@ -67,6 +68,7 @@ func begin(data: Dictionary) -> void:
 
 
 func stop() -> void:
+	_run += 1
 	act = Act.NONE
 	_pending.clear()
 	units.clear()
@@ -474,8 +476,11 @@ func _play_stand(delta: float) -> void:
 		if _misses >= 4 or not camp._is_in():
 			_enter(Act.FREE)
 			return
+		var run := _run
 		_order(walker, &"search", {pos = _front() - _home().basis.z * 5.0, radius = 5.0, seconds = 14.0})
 		await get_tree().create_timer(18.0, false).timeout
+		if run != _run:
+			return
 		if act == Act.STAND and _alive(walker) and walker.get("downed") != true:
 			_stand_before_slit()
 		return

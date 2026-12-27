@@ -705,6 +705,7 @@ func _ground() -> void:
 	m.crash(self, pos)
 	for h in handles:
 		add_child(h)
+		h.sync_transform()
 		h.enabled = true
 	Events.machine_state.emit(self, &"dead", &"falling")
 	Events.machine_destroyed.emit(self)

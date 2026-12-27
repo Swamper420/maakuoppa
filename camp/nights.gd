@@ -26,7 +26,7 @@ const TABLE: Array[Dictionary] = [
 			{id = &"eat", type = &"eat", goal = 110.0, text = "Dig down to the berries. Eat."},
 			{id = &"home", type = &"home", site = &"dugout", text = "Get home. Shut the hatch."},
 			{id = &"shot", type = &"shot", site = &"dugout", text = "Open the slit. Cut the cable behind its right knee."},
-			{id = &"wreck", type = &"wreck", site = &"dugout", text = "The skillet, between the optics. Before it gets up."},
+			{id = &"wreck", type = &"wreck", site = &"dugout", text = "Strike the head three times with the skillet before it gets up."},
 			{id = &"wire", type = &"bring", kind = &"wire", goal = 1, site = &"dugout", text = "Take its copper. Bring it in."},
 		],
 		patrols = [], things = [],
@@ -38,7 +38,7 @@ const TABLE: Array[Dictionary] = [
 		brief = "There is a dead relay mast in the east. Strip three spools of copper from the feeder and carry them home.",
 		tasks = [
 			{id = &"mast", type = &"reach", site = &"mast", radius = 16.0, text = "Go to the relay mast in the east."},
-			{id = &"strip", type = &"take", site = &"mast", what = &"strip", goal = 3, text = "Strip the feeder cable. Three spools."},
+			{id = &"strip", type = &"take", site = &"mast", what = &"strip", goal = 3, text = "Point and tap the trigger at each of the three spools."},
 			{id = &"wire", type = &"bring", kind = &"wire", goal = 3, site = &"dugout", text = "Bring the copper home."},
 		],
 		patrols = [
@@ -67,10 +67,10 @@ const TABLE: Array[Dictionary] = [
 			{at = 22.8, kind = HUNTER, route = [&"ridge", &"stand", &"cabin"], until = 29.0},
 			{at = 24.5, kind = DRONE, route = [&"lake", &"cabin", &"ridge"], alt = 15.0},
 		],
-		things = [{id = &"mapbox", site = &"cabin", what = &"map", off = Vector3(2.9, 0, -2.6), turn = 0.4}],
+		things = [{id = &"mapbox", site = &"cabin", what = &"map", off = Vector3(1.6, 0, 1.65), turn = PI}],
 		loot = [
-			{kind = &"wool", site = &"cabin", off = Vector3(2.3, 0.5, -3.0), n = 1}, {kind = &"shard", site = &"cabin", off = Vector3(-2.6, 0.2, -3.4), n = 2},
-			{kind = &"wood", site = &"cabin", off = Vector3(-3.4, 0.2, -2.2), n = 3}, {kind = &"battery", site = &"cabin", off = Vector3(3.3, 0.2, -3.2), n = 1},
+			{kind = &"wool", site = &"cabin", off = Vector3(-1.85, 0.80, 0.45), n = 1}, {kind = &"shard", site = &"cabin", off = Vector3(-1.6, 0.2, 1.65), n = 2},
+			{kind = &"wood", site = &"cabin", off = Vector3(1.2, 0.2, -1.3), n = 3}, {kind = &"battery", site = &"cabin", off = Vector3(-1.85, 0.80, 0.05), n = 1},
 		],
 	},
 	{
@@ -79,7 +79,7 @@ const TABLE: Array[Dictionary] = [
 		brief = "The drones charge in a yard. One cabinet feeds the cradles. Break it. Come back.",
 		tasks = [
 			{id = &"yard", type = &"reach", site = &"depot", radius = 22.0, text = "Go to the charging yard. Do not hurry the last hundred metres."},
-			{id = &"power", type = &"break", site = &"depot", what = &"power", goal = 1, text = "Cut the feed at the cabinet. Skillet or bolt."},
+			{id = &"power", type = &"break", site = &"depot", what = &"power", goal = 1, text = "Cut the feed at the cabinet. Tap the trigger three times or use a weapon."},
 			{id = &"back", type = &"home", site = &"dugout", text = "Go home by another way."},
 		],
 		patrols = [
@@ -130,7 +130,7 @@ const TABLE: Array[Dictionary] = [
 		brief = "The mast on the ice stands on three cables. The snow will lift after one o'clock. Be done before it does.",
 		tasks = [
 			{id = &"ice", type = &"reach", site = &"uplink", radius = 45.0, text = "Go out on the ice. Use the snowfall."},
-			{id = &"cables", type = &"break", site = &"uplink", what = &"anchor", goal = 3, text = "Break the three anchor cables."},
+			{id = &"cables", type = &"break", site = &"uplink", what = &"anchor", goal = 3, text = "Break all three anchors. Tap the trigger three times at each or use a weapon."},
 			{id = &"walk", type = &"home", site = &"dugout", text = "Walk home."},
 		],
 		repeat = true,

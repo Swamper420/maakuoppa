@@ -51,3 +51,8 @@ static func _textures(m: ShaderMaterial) -> void:
 		var path := "res://arms/assets/surfaces/%s.png" % t
 		if ResourceLoader.exists(path):
 			m.set_shader_parameter("surface_" + t, load(path))
+
+
+static func clear_cache() -> void:
+	_mesh.clear()
+	_mat = null

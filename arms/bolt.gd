@@ -91,14 +91,13 @@ func held(i: int, palm: Transform3D, _delta: float) -> void:
 	var xf := palm * grip_for(i)
 	var bow: Item = arms.bow
 	if bow and bow.wants_bolt():
-		# the groove takes it: the closer and straighter, the more it is drawn in
-		var seat: Transform3D = bow.global_transform * bow.seat_pose()
-		var d := xf.origin.distance_to(seat.origin)
-		if d < 0.2:
-			var straight := xf.basis.z.normalized().dot(seat.basis.z.normalized())
-			var w := (1.0 - smoothstep(0.05, 0.17, d)) * smoothstep(0.55, 0.85, straight)
+		# the groove takes it along the full rail segment: the closer and straighter, the more it is drawn in
+		var fit: Dictionary = bow.rail_fit(xf)
+		if fit.radial < 0.18 and fit.along_err < 0.12 and fit.straight > 0.50:
+			var seat: Transform3D = bow.global_transform * bow.seat_pose()
+			var w := (1.0 - smoothstep(0.055, 0.175, fit.dist)) * smoothstep(0.50, 0.78, fit.straight)
 			xf = Transform3D(Basis(xf.basis.get_rotation_quaternion().slerp(seat.basis.get_rotation_quaternion(), w)), xf.origin.lerp(seat.origin, w))
-			if w > 0.86:
+			if w > 0.82 or (fit.radial < 0.055 and fit.along_err <= 0.05 and fit.straight > 0.68):
 				global_transform = xf
 				bow.seat(self)
 				return

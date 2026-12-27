@@ -215,7 +215,10 @@ func take_forage(id: int) -> bool:
 
 
 func reset_forage(night: int) -> void:
-	forage.reset(night, _sites[&"start"].origin, _sites[&"dugout"].origin)
+	var start := site(&"start")
+	var patch := start * Vector3(0, 0, -0.6)
+	patch.y = soil_height(patch.x, patch.z)
+	forage.reset(night, start.origin, site(&"dugout").origin, patch)
 	scatter.dress()
 
 

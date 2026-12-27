@@ -2,7 +2,7 @@ extends "res://ui/page.gd"
 ## Every option, generated from core/settings_schema.gd.
 
 const Row := preload("res://ui/widgets/row.gd")
-const NOTES := {"VR": "These apply in a headset only."}
+const NOTES := {"VR": "Point at a setting to see how it works. Scroll with either stick."}
 
 var section := ""
 var sections: Array[String] = []
@@ -17,7 +17,7 @@ var _restore: Control
 
 
 func hints() -> Array:
-	return [["choose", "Choose"], ["step", "Change"], ["reset", "Default"], ["turn", "Section"], ["back", "Back"]]
+	return [["choose", "Choose"], ["step", "Change"], ["scroll", "Scroll"], ["back", "Back"]]
 
 
 func build() -> void:
@@ -52,7 +52,6 @@ func build() -> void:
 	right.add_child(Look.line(Look.INK, 3))
 	right.add_child(Look.gap(8))
 	_reader = Reader.new()
-	_reader.can_focus = false
 	right.add_child(_reader)
 	right.add_child(Look.gap(8))
 	right.add_child(Look.line(Look.INK, 1))
@@ -88,7 +87,6 @@ func show_section(n: String) -> void:
 	_reader.scroll_vertical = 0
 	var grp := ""
 	var w := 400.0 * lerpf(1.0, Look.text_scale, 0.45)
-	var first: Control = null
 	for e in Settings.schema:
 		if e.section != n:
 			continue
@@ -102,11 +100,6 @@ func show_section(n: String) -> void:
 		r.attended.connect(_attend)
 		_list.add_child(r)
 		rows[e.key] = r
-		if first == null: first = r.widget
-	if first:                      # left and right belong to the option; up from the first one returns to the index
-		first.focus_neighbor_top = first.get_path_to(_index[n])
-		for k in _index:
-			_index[k].focus_neighbor_right = _index[k].get_path_to(first)
 	menu.touch()
 
 
@@ -122,7 +115,7 @@ func _retip() -> void:
 	var e: Dictionary = _current.entry
 	var t: String = e.tip
 	if e.type == "binding" and t == "":
-		t = "Choose it, then press the new key or button."
+		t = "Choose it, then press the new button."
 	if not Settings.is_default(e.key):
 		t += "  Default: %s." % Row.text_of(e, e.default)
 	if e.has("needs") and not Row.needs_met(e):
@@ -143,7 +136,7 @@ func _ask_restore() -> void:
 
 
 func _ask_restore_all() -> void:
-	menu.ask("Restore everything", "Every option in every section goes back to its default, keys and buttons too.",
+	menu.ask("Restore everything", "Every option in every section goes back to its default, including controller bindings.",
 		[["Restore", func() -> void: _reset_all(""), true], ["Cancel", Callable()]])
 
 
@@ -155,33 +148,3 @@ func _reset_all(s: String) -> void:
 
 func first_focus() -> Control:
 	return _index[section]
-
-
-func on_back() -> bool:
-	var f := get_viewport().gui_get_focus_owner()
-	if _list and f and _list.is_ancestor_of(f) and menu.device != "vr":
-		_index[section].grab_focus()
-		return true
-	return false
-
-
-func handle(e: InputEvent) -> bool:
-	var turn := 0
-	var undo := false
-	if e is InputEventKey and e.pressed:
-		if e.keycode == KEY_PAGEDOWN: turn = 1
-		elif e.keycode == KEY_PAGEUP: turn = -1
-		elif e.keycode == KEY_DELETE: undo = true
-	elif e is InputEventJoypadButton and e.pressed:
-		if e.button_index == JOY_BUTTON_RIGHT_SHOULDER: turn = 1
-		elif e.button_index == JOY_BUTTON_LEFT_SHOULDER: turn = -1
-		elif e.button_index == JOY_BUTTON_Y: undo = true
-	if turn:
-		show_section(sections[wrapi(sections.find(section) + turn, 0, sections.size())])
-		_index[section].grab_focus()
-		Look.sound(&"page")
-		return true
-	if undo and is_instance_valid(_current):
-		_current.reset()
-		return true
-	return false

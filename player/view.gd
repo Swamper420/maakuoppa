@@ -16,7 +16,7 @@ var skel: Skeleton3D
 var coat: MeshInstance3D
 var snow := 0.0                    # clinging to the mittens
 var _torso := Transform3D.IDENTITY
-var _gap := [0.068, 0.068]
+var _gap := [0.088, 0.088]
 var _marked: Node3D
 var _mark := ShaderMaterial.new()
 var _said := Vector4.ZERO
@@ -41,12 +41,24 @@ func _ready() -> void:
 
 func torso() -> Transform3D: return _torso
 func shoulder(i: int) -> Vector3: return _torso * (SHOULDER * Vector3(-1.0 if i == 0 else 1.0, 1, 1))
+func wrist_position(i: int) -> Vector3: return player.hands.h[i].shown * WRIST
 
 
 func toggle_mittens() -> void: player.body.mittens = not player.body.mittens
 
 
 func update(delta: float) -> void:
+	_update_pose(delta)
+	if skel.visible:
+		_weather(delta)
+		watch.update(float(Game.ask(Game.camp, &"clock", [], 20.0)), player.land.air())
+
+
+func update_paused(delta: float) -> void:
+	_update_pose(delta)
+
+
+func _update_pose(delta: float) -> void:
 	var p := player; var head: Transform3D = p.head()
 	_lie = move_toward(_lie, 1.0 if p.stance == Defs.Stance.PRONE else 0.0, delta * 3.0)
 	var lean := lerpf(0.0, -0.10, float(p.stance == Defs.Stance.CROUCH)) - 1.36 * smoothstep(0.0, 1.0, _lie)
@@ -62,8 +74,6 @@ func update(delta: float) -> void:
 	skel.global_transform = Transform3D(Basis.IDENTITY, _torso.origin)
 	for i in 2: _arm(i, delta)
 	_legs(only_hands)
-	_weather(delta)
-	watch.update(float(Game.ask(Game.camp, &"clock", [], 20.0)), p.land.air())
 
 
 # ---------------------------------------------------------------- arms
@@ -76,7 +86,7 @@ func _arm(i: int, delta: float) -> void:
 	var palm: Transform3D = x.shown
 	h.global_transform = palm
 	var wrist := palm * WRIST; var sh := shoulder(i); var to := wrist - sh
-	_gap[i] = move_toward(_gap[i], 0.068 if on else 0.004, delta * 0.2)
+	_gap[i] = move_toward(_gap[i], 0.088 if on else 0.004, delta * 0.2)
 	var fore: float = FORE + _gap[i]
 	var over := to.length() - (fore + UPPER) * 0.985
 	if over > 0.0: sh += to.normalized() * over
@@ -91,7 +101,9 @@ func _arm(i: int, delta: float) -> void:
 	var b := _aim(d, palm.basis.y)
 	var o := wrist + d * float(_gap[i])
 	_bone(6 + i, Transform3D(b, o)); _bone(8 + i, Transform3D(_aim((sh - el).normalized(), b.y), el))
-	if i == 0: watch.global_transform = Transform3D(b, o)
+	if i != int(Settings.value("vr/dominant_hand")):
+		watch.set_hand(i)
+		watch.global_transform = Transform3D(b, o)
 
 
 func _bone(i: int, x: Transform3D) -> void:
@@ -161,7 +173,9 @@ func _weather(delta: float) -> void:
 ## aid/outline: a faint sheen on the thing within reach.
 func mark(n: Node3D) -> void:
 	if n == _marked: return
-	_overlay(_marked, null); _marked = n; _overlay(n, _mark)
+	if is_instance_valid(_marked): _overlay(_marked, null)
+	_marked = n
+	_overlay(n, _mark)
 
 
 func _overlay(n: Node3D, m: Material) -> void:

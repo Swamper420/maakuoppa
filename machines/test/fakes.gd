@@ -58,6 +58,7 @@ class Player extends Node3D:
 	var cover := 0.0
 	var still := 0.0
 	var hurts := 0
+	var haptics := 0
 	var held_by: Node3D
 	func look_dir() -> Vector3: return Vector3.FORWARD
 	func head_position() -> Vector3: return at + Vector3(0, [1.7, 1.05, 0.28][stance], -0.7 if stance == 2 else 0.0)
@@ -71,7 +72,7 @@ class Player extends Node3D:
 	func hurt(_a: float, _k: StringName, _f: Vector3) -> void: hurts += 1
 	func pinned(by: Node3D) -> void: held_by = by
 	func unpinned() -> void: held_by = null
-	func haptic(_h: int, _s: float, _t: float) -> void: pass
+	func haptic(_h: int, _s: float, _t: float) -> void: haptics += 1
 
 
 class Camp extends Node3D:

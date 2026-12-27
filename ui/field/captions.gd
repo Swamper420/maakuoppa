@@ -1,5 +1,5 @@
 extends Node
-## Captions and prompts. On the screen low in the middle; in VR a card 1.6 m away that stays where it is until the head has
+## Captions and prompts. A card 1.6 m away that stays where it is until the head has
 ## turned well away, then drifts after it. Never rolls, never sticks to the face.
 
 const Look := preload("res://ui/look.gd")
@@ -12,7 +12,6 @@ const DROP := -0.33                       # radians below the horizon of the gaz
 
 var slip: Control
 var card: Card
-var layer: CanvasLayer
 var _speech: Array = []          # [{text, who, left}]
 var _sound := {}
 var _prompt := {}
@@ -28,17 +27,9 @@ var _rotor_t := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	slip = Slip.new()
-	if Game.xr_active:
-		card = Card.new()
-		add_child(card)
-		card.setup(slip)
-	else:
-		layer = CanvasLayer.new()
-		layer.layer = 55
-		layer.visible = false
-		layer.add_child(slip)
-		add_child(layer)
-		get_tree().root.size_changed.connect(func() -> void: _dirty = true)
+	card = Card.new()
+	add_child(card)
+	card.setup(slip, 95, 0.001)  # captions must remain readable underground
 	Events.caption.connect(_on_caption)
 	Events.prompt.connect(_on_prompt)
 	Settings.watch("access/text_scale", self, func(_v: Variant) -> void: _dirty = true)
@@ -47,7 +38,7 @@ func _ready() -> void:
 	Settings.watch("access/sound_captions", self, func(on: bool) -> void:
 		if not on: _sound = {}; _dirty = true)
 	Game.state_changed.connect(func(s: int, _p: int) -> void:
-		if s in [Game.State.MENU, Game.State.LOADING]:
+		if s in [Game.State.MENU, Game.State.LOADING, Game.State.NIGHT_END, Game.State.DEAD]:
 			_speech.clear(); _sound = {}; _prompt = {}; _dirty = true)
 	_listen()
 
@@ -95,44 +86,34 @@ func _process(delta: float) -> void:
 	if _dirty:
 		_dirty = false
 		_compose()
-	_set_visible(slip.lines.size() > 0 and not Game.ui.is_open())
+	_set_visible(slip.lines.size() > 0 and not Game.ui.is_open() and Game.state not in [Game.State.LOADING, Game.State.NIGHT_END, Game.State.DEAD])
 	if card and card.visible:
 		_follow(delta)
 
 
 func _set_visible(on: bool) -> void:
-	if card:
-		if on and not card.visible:
-			_alpha = 0.0
-			_place_now()
-		card.visible = on
-	elif layer.visible != on:
-		layer.visible = on
+	if on and not card.visible:
+		_alpha = 0.0
+		_place_now()
+	card.visible = on
 
 
 func _compose() -> void:
 	var l := []
 	if _prompt.size():
-		l.append({text = _prompt.text, style = "text", color = Look.CHALK, px = 23.0})
+		l.append({text = _prompt.text, style = "text", color = Look.CHALK, px = 31.0})
 	for s in _speech:
 		match s.who:
-			&"directorate": l.append({text = String(s.text).to_upper(), style = "machine", color = Look.CHALK, px = 22.0})
-			&"pekka": l.append({text = s.text, style = "italic", color = Look.CHALK, px = 24.0})
-			_: l.append({text = s.text, style = "text", color = Look.CHALK, px = 23.0})
+			&"directorate": l.append({text = String(s.text).to_upper(), style = "machine", color = Look.CHALK, px = 28.0})
+			&"pekka": l.append({text = s.text, style = "italic", color = Look.CHALK, px = 30.0})
+			_: l.append({text = s.text, style = "text", color = Look.CHALK, px = 31.0})
 	if _sound.size():
-		l.append({text = _sound.text, style = "text", color = Look.CHALK_DIM, px = 20.0})
+		l.append({text = _sound.text, style = "text", color = Look.CHALK_DIM, px = 27.0})
 	slip.lines = l
 	if l.is_empty():
 		return
-	if card:
-		slip.max_width = 900.0
-		card.refresh(UNIT_M)
-	else:
-		var w := Vector2(get_tree().root.size)
-		slip.unit = maxf(0.4, minf(w.x / 1600.0, w.y / 900.0))
-		slip.max_width = minf(1000.0, w.x / slip.unit - 60.0)
-		slip.layout()
-		slip.position = Vector2((w.x - slip.size.x) * 0.5, w.y * 0.90 - slip.size.y).round()
+	slip.max_width = 900.0
+	card.refresh(UNIT_M)
 
 
 # ---------------------------------------------------------------- in the world
@@ -253,7 +234,7 @@ func _rotors(delta: float) -> void:
 
 func demo() -> void:
 	Settings.put("access/sound_captions", true)
-	Events.prompt.emit("Hold F to dig. Snow lies thinner under the spruces.", 600.0)
+	Events.prompt.emit("Hold the trigger to dig. Snow lies thinner under the spruces.", 600.0)
 	Events.caption.emit("Surrender your biological matter for optimization.", &"directorate", 600.0)
 	Events.caption.emit("It does not know that I am here.", &"pekka", 600.0)
 	_sound = {text = "Heavy steps" + where(_ear().origin + _ear().basis * Vector3(-8, 0, 8)), left = 600.0}

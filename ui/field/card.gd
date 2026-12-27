@@ -1,15 +1,13 @@
 extends Node3D
 ## Puts a slip into the world as one quad: a small viewport rendered only when the text changes. VR only.
 
-const PX_PER_M := 1000.0         # canvas pixels per metre at scale 1
-
 var vp: SubViewport
 var slip: Control
 var quad: MeshInstance3D
 var _mat: ShaderMaterial
 
 
-func setup(s: Control, priority := 95) -> void:
+func setup(s: Control, priority := 95, reach := 0.55) -> void:
 	slip = s
 	slip.unit = 1.35
 	top_level = true
@@ -22,6 +20,7 @@ func setup(s: Control, priority := 95) -> void:
 	_mat = ShaderMaterial.new()
 	_mat.shader = preload("res://ui/vr/panel.gdshader")
 	_mat.set_shader_parameter("tex", vp.get_texture())
+	_mat.set_shader_parameter("reach", reach)
 	_mat.render_priority = priority
 	quad = MeshInstance3D.new()
 	quad.mesh = QuadMesh.new()

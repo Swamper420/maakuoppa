@@ -1,18 +1,12 @@
 extends Node
-## Keyboard and mouse (or a bot). Fills the same hands as the headset does: palms move in camera space towards where
-## the current act wants them, and everything they do goes through Hands and Digger.
-##
+## Controller for automated simulation, with no device inputs.
 ## bot_input keys: move Vector2 (x right, y forward), look Vector2 (absolute yaw, pitch in radians), run, stance, use, fire,
-## aim, work, dig, bury, eat, twig, warm (bools), weapon "bow|skillet|hands". Missing keys keep their last value; {} hands back to the devices.
+## aim, work, dig, bury, eat, twig, warm (bools), weapon "bow|skillet|hands". Missing keys keep their last value; {} clears the command.
 
-const Bind := preload("res://player/binding.gd")
 const S := Defs.Stance
 const L := 0
 const R := 1
 const TAKE := 1.6
-const KEYS := {"run": "ctl/key_run", "fire": "ctl/key_fire", "aim": "ctl/key_aim", "work": "ctl/key_work", "use": "ctl/key_use", "dig": "ctl/key_dig",
-	"bury": "ctl/key_bury", "eat": "ctl/key_eat", "twig": "ctl/key_twig", "warm": "ctl/key_warm", "crouch": "ctl/key_crouch", "prone": "ctl/key_prone",
-	"bow": "ctl/key_bow", "skillet": "ctl/key_skillet", "hands": "ctl/key_hands", "head": "ctl/key_head"}
 
 var player: CharacterBody3D
 var cam: Camera3D
@@ -24,7 +18,6 @@ var _in := {}                    # this frame, by name
 var _was := {}
 var _bot := {}
 var _want_stance: int = S.STAND
-var _mouse := Vector2.ZERO
 var _eye := 1.62
 var _y := 0.0
 var _bob := 0.0
@@ -47,18 +40,12 @@ var _held := false
 var _glance := 0.0
 var _busy := false
 var _fov := 75.0
-var _sway := Vector2.ZERO
 
 
 func _ready() -> void:
 	cam = Camera3D.new(); cam.name = "Camera"; cam.near = 0.04; cam.far = 900.0; add_child(cam)
 	if not Game.has_arg("cam"): cam.make_current()
-	Settings.watch("ctl/fov", self, func(v: float) -> void: _fov = v)
 	for i in 2: _goal[i] = _rest(i); _pose[i] = _goal[i]
-
-
-func _input(e: InputEvent) -> void:
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: _mouse += e.relative
 
 
 func bot_input(d: Dictionary) -> void:
@@ -73,45 +60,24 @@ func hit(k: String) -> bool: return _in.get(k, false) and not _was.get(k, false)
 func _read() -> void:
 	_was = _in; _in = {}
 	if not player.active() or Game.paused: return
-	if not _bot.is_empty():
-		for k: String in KEYS: _in[k] = bool(_bot.get(k, false))
-		match str(_bot.get("weapon", "")):
-			"bow": _in["bow"] = player.hands.find(&"crossbow") < 0
-			"skillet": _in["skillet"] = player.hands.find(&"skillet") < 0
-			"hands": _in["hands"] = player.hands.item(R) != null
-		return
-	if Game.ui and Game.ask(Game.ui, &"is_open", [], false): return
-	for k: String in KEYS: _in[k] = Bind.pressed(Settings.value(KEYS[k]))
-	_in["fire"] = _in["fire"] or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.5
-	_in["aim"] = _in["aim"] or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.5
+	_in = _bot.duplicate()
+	match str(_bot.get("weapon", "")):
+		"bow": _in["bow"] = player.hands.find(&"crossbow") < 0
+		"skillet": _in["skillet"] = player.hands.find(&"skillet") < 0
+		"hands": _in["hands"] = player.hands.item(R) != null
 
 
 # ---------------------------------------------------------------- before the move
-func sense(delta: float) -> void:
+func sense(_delta: float) -> void:
 	_read()
 	var move := Vector2.ZERO
 	if not _bot.is_empty():
 		move = _bot.get("move", Vector2.ZERO)
 		if _bot.has("look"): yaw = _bot.look.x; pitch = clampf(_bot.look.y, -1.5, 1.5)
 		if _bot.has("stance"): _want_stance = int(_bot.stance)
-	elif player.active():
-		var k: float = 0.0021 * float(Settings.value("ctl/mouse_sens")) * (0.6 if player.aiming else 1.0)
-		var look := _mouse * k + Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)) * (2.6 * delta if Input.get_connected_joypads() else 0.0)
-		if Settings.value("ctl/mouse_invert"): look.y = -look.y
-		_sway = _sway.lerp(look.limit_length(0.06), 0.25)
-		yaw = wrapf(yaw - look.x, -PI, PI)
-		pitch = clampf(pitch - look.y, -1.5, 1.5)
-		if in_menu(): pass
-		else:
-			move = Vector2(float(Bind.pressed(Settings.value("ctl/key_right"))) - float(Bind.pressed(Settings.value("ctl/key_left"))),
-				float(Bind.pressed(Settings.value("ctl/key_forward"))) - float(Bind.pressed(Settings.value("ctl/key_back"))))
-			var pad := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), -Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)) if Input.get_connected_joypads() else Vector2.ZERO
-			if pad.length() > 0.2: move = pad
-	_mouse = Vector2.ZERO
 	if not player.active(): move = Vector2.ZERO
 	if hit("crouch"): _want_stance = S.STAND if _want_stance == S.CROUCH else S.CROUCH
 	if hit("prone"): _want_stance = S.CROUCH if _want_stance == S.PRONE else S.PRONE
-	if on("run") and move.y > 0.3 and _want_stance == S.CROUCH and _bot.is_empty(): _want_stance = S.STAND
 	var s := _want_stance
 	if _held: s = maxi(s, S.CROUCH)
 	if on("dig") and s == S.STAND and not player.land.indoors(player.global_position): s = S.CROUCH                  # his arms are not that long
@@ -122,9 +88,6 @@ func sense(delta: float) -> void:
 	player.run = on("run") and move.y > 0.1 and s == S.STAND
 	player.aiming = on("aim") and player.hands.item(R) != null
 	player.yaw = yaw
-
-
-func in_menu() -> bool: return Game.ui != null and Game.ask(Game.ui, &"is_open", [], false)
 
 
 func on_place(y: float, s: int) -> void:
@@ -158,10 +121,6 @@ func place_view(delta: float) -> void:
 	if not still:
 		b = b * Basis.from_euler(p.feel.sway())
 		b = b * Basis(Vector3.BACK, sin(_bob) * amp * 0.12)
-	if p.is_pinned():
-		var to: Vector3 = p.pinner().global_position + Vector3(0, 1.6, 0) - at
-		if to.length() > 0.2 and _bot.is_empty():
-			yaw = lerp_angle(yaw, atan2(-to.x, -to.z), 1.0 - exp(-delta * 1.2)); pitch = lerpf(pitch, asin(clampf(to.normalized().y, -1.0, 1.0)), 1.0 - exp(-delta * 1.2))
 	head = Transform3D(b, at)
 	p.eye = at.y - p.global_position.y
 	cam.global_transform = head
@@ -179,7 +138,7 @@ func _hands_view(delta: float) -> void:
 	for i in 2:
 		_pose[i] = _pose[i].interpolate_with(_goal[i], 1.0 - exp(-delta * _rate[i]))
 		var h = player.hands.h[i]
-		var sw := Vector3(-_sway.x, _sway.y, 0) * 0.35 + Vector3(sin(_bob) * 0.006, -absf(cos(_bob)) * 0.008, 0) * clampf(player.speed, 0.0, 2.0)
+		var sw := Vector3(sin(_bob) * 0.006, -absf(cos(_bob)) * 0.008, 0) * clampf(player.speed, 0.0, 2.0)
 		if player.aiming or Settings.value("access/reduce_motion"): sw *= 0.15
 		var x: Transform3D = head * Transform3D(_pose[i].basis.orthonormalized(), _pose[i].origin + sw)
 		if delta > 0.0: h.vel = h.vel.lerp((x.origin - h.palm.origin) / delta, 0.4)
@@ -285,7 +244,7 @@ func _acts(delta: float) -> void:
 	var hs = player.hands
 	player.view.mark(aimed() if Settings.value("aid/outline") and _act == &"" else null)
 	if _act == &"":
-		if hit("use") or (on("use") and not _bot.is_empty() and _t > 0.6): _begin_use()
+		if hit("use") or (on("use") and _t > 0.6): _begin_use()
 		elif hit("eat"): _begin_eat()
 		elif hit("twig") and (player.twig() or player.carry.find(&"twig")): _act = &"twig"; _t = 0.0; _side = L; _dug = false
 	_t += delta

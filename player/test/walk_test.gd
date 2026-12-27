@@ -1,5 +1,5 @@
 extends "res://player/test/base.gd"
-## The desktop controller on a stand-in land: pace, trunks, floors, stances, digging, taking, eating, saving.
+## The test bot on a stand-in land: pace, trunks, floors, stances, digging, taking, eating, saving.
 
 var steps := 0
 var dug := 0

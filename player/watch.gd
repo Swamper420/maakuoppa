@@ -6,6 +6,7 @@ const TILT := 0.98                # radians round the wrist from the watch to th
 
 var _mat := ShaderMaterial.new()
 var _said := Vector4.INF
+var _wrist := 0
 
 
 func _init() -> void:
@@ -19,8 +20,15 @@ func _init() -> void:
 	for t: String in ["dial", "leather"]: _mat.set_shader_parameter(t, load("res://player/tex/%s.png" % t))
 	_mat.set_shader_parameter("noise_tex", load("res://player/tex/noise.png"))
 	_mat.set_shader_parameter("tilt", Basis(Vector3.BACK, -TILT))
+	_mat.set_shader_parameter("flip", 0.0)
 	material_override = _mat; layers = Defs.R_VIEW; cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3.ONE * -0.08, Vector3.ONE * 0.16)
+
+
+func set_hand(i: int) -> void:
+	if i == _wrist: return
+	_wrist = i
+	_mat.set_shader_parameter("flip", 1.0 if i == 1 else 0.0)
 
 
 func _v(st: SurfaceTool, p: Vector3, n: Vector3, uv: Vector2, turn: int, part: int, side: bool) -> void:

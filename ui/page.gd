@@ -17,7 +17,6 @@ func leave() -> void: pass
 func tick() -> void: pass                       # twice a second while shown
 func first_focus() -> Control: return find_next_valid_focus()
 func on_back() -> bool: return false            # true: handled here
-func handle(_e: InputEvent) -> bool: return false
 func hints() -> Array: return [["choose", "Choose"], ["accept", "Confirm"], ["back", "Back"]]
 
 

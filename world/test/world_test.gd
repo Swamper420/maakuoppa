@@ -186,8 +186,19 @@ func _run() -> void:
 		world.depot_cabinet().on_hit({by = "skillet", energy = 40.0, pos = Vector3.ZERO, dir = Vector3.FORWARD, normal = Vector3.BACK})
 		blows += 1
 	check(has_meta("fell") and has_meta("cut"), "the mast falls, the yard goes dark after %d blows" % blows)
+	var cradle_lamps := world.places.get_node_or_null("DepotCradleLamps") as MultiMeshInstance3D
+	var cradle_frames := world.places.get_node_or_null("DepotCradles") as MultiMeshInstance3D
+	check(cradle_frames != null and cradle_frames.multimesh.instance_count == 4, "four depot drone cradle frames built")
+	check(cradle_lamps != null and not cradle_lamps.visible, "depot cradle lamps go out when cabinet breaks")
 	world.repair_sites()
 	check(world.uplink_anchors_left() == 3 and world.mast_cabinet_points().size() > 0, "a new night repairs both")
+	check(cradle_lamps != null and cradle_lamps.visible, "repair_sites restores depot cradle lamps")
+	var cabin_xf: Transform3D = world.site(&"cabin")
+	var stand_xf: Transform3D = world.site(&"stand")
+	check(world.surface_at(cabin_xf * Vector3(0, 0.1, 0)) == &"wood", "cabin floor surface is wood")
+	check(world.surface_at(cabin_xf * Vector3(0, 2.75, 0)) != &"wood", "cabin snowy roof is not wood")
+	check(world.surface_at(stand_xf * Vector3(0, 4.1, 0)) == &"wood", "hunting stand platform surface is wood")
+	check(world.surface_at(stand_xf * Vector3(0, 0.1, 0)) != &"wood", "ground under hunting stand is not wood")
 	check(world.map_image().get_size() == Vector2i(512, 512), "map")
 
 	print("time")

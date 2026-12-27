@@ -10,9 +10,9 @@ const INK := Color("23231f")
 const GREY := Color("56534a")
 const FAINT := Color("8c887b")
 const RED := Color("8c281f")
-const CHALK := Color("dcd8cc")          # text straight on the board or over the lake
-const CHALK_DIM := Color("9b988d")
-const RED_ON_DARK := Color("cf6a5b")
+const CHALK := Color("f3f0e5")          # text straight on the board or over the lake
+const CHALK_DIM := Color("c4c0b3")
+const RED_ON_DARK := Color("e58467")
 const PENCIL := Color("3c3c3d")
 const GRID := 20.0
 
@@ -29,6 +29,12 @@ static var _theme: Theme
 static var _theme_scale := 0.0
 
 
+static func clear_cache() -> void:
+	_fonts.clear()
+	_theme = null
+	_theme_scale = 0.0
+
+
 ## style: "text|strong|head|title|italic|machine|hand"
 static func font(style := "text") -> Font:
 	if _fonts.has(style):
@@ -39,7 +45,7 @@ static func font(style := "text") -> Font:
 		"hand":
 			var v := FontVariation.new()
 			v.base_font = F_HAND
-			v.variation_embolden = 0.25
+			v.variation_embolden = 0.35
 			f = v
 		_:
 			var v := FontVariation.new()
@@ -86,7 +92,7 @@ static func theme() -> Theme:
 	t.set_color("font_color", "Label", INK)
 	t.set_constant("line_spacing", "Label", roundi(5 * text_scale))
 	for v: Array in [["Title", "title", 64, INK], ["Head", "head", 32, INK], ["Sub", "strong", 22, INK], ["Group", "strong", 18, GREY], ["Small", "text", 18, GREY],
-			["Read", "text", 19, INK], ["ReadStrong", "strong", 19, INK], ["Red", "strong", 19, RED], ["Italic", "italic", 22, INK], ["Machine", "machine", 21, INK], ["MachineHead", "machine", 28, INK], ["Hand", "hand", 30, PENCIL],
+			["Read", "text", 22, INK], ["ReadStrong", "strong", 22, INK], ["Red", "strong", 19, RED], ["Italic", "italic", 22, INK], ["Machine", "machine", 21, INK], ["MachineHead", "machine", 28, INK], ["Hand", "hand", 30, PENCIL],
 			["Chalk", "text", 22, CHALK], ["ChalkSmall", "text", 18, CHALK_DIM], ["ChalkHead", "head", 32, CHALK], ["ChalkTitle", "title", 66, CHALK]]:
 		t.set_type_variation(v[0], "Label")
 		t.set_font("font", v[0], font(v[1]))

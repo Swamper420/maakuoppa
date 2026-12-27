@@ -1,6 +1,6 @@
 # Maakuoppa: game design
 
-A first-person survival game for VR and desktop. Kainuu, northern Finland, the first winter after the Algorithmic
+A first-person VR survival game (OpenXR). Kainuu, northern Finland, the first winter after the Algorithmic
 Directorate began its assimilation. You are Pekka, a moose hunter and one of the last unregistered people in the north. You
 live in a covered dugout, a *maakuoppa*. You dig food out of the snow, stay cold enough not to be seen and warm enough not to
 die, and take the machines apart for the copper in them.

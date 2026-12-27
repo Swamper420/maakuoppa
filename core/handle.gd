@@ -6,14 +6,14 @@ extends Node3D
 signal taken(hand: int)
 signal moved(hand: int, palm: Transform3D, delta: float)
 signal released(hand: int, velocity: Vector3)
-signal pressed(hand: int)            # desktop: a plain press of the use key; VR: trigger while holding
+signal pressed(hand: int)            # trigger while pointing or holding
 
 var enabled := true
 var hand := -1
 var reach := 0.05
 var pose: StringName = &"fist"
 var break_distance := 0.45          # the hand slips off when it is this far away
-var label := ""                     # desktop hint, e.g. "Open hatch"
+var label := ""                     # interaction hint, e.g. "Open hatch"
 
 
 func _enter_tree() -> void:

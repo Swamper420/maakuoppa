@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Maakuoppa"
 config/version="0.1.0"
-config/description="Survive the Algorithmic Directorate in the winter forests of Kainuu. VR and desktop."
+config/description="Survive the Algorithmic Directorate in the winter forests of Kainuu. OpenXR VR only."
 run/main_scene="res://core/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
@@ -69,6 +69,7 @@ atmo_wind={
 [xr]
 
 openxr/enabled=true
+openxr/extensions/hand_tracking=false
 openxr/startup_alert=false
 openxr/foveation_level=0
 openxr/foveation_dynamic=false

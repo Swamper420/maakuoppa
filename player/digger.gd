@@ -29,7 +29,7 @@ func soft(p: Vector3) -> float:
 	return 0.0
 
 
-## A whole stroke at once (desktop, bots). Returns the depth now missing.
+## A whole stroke at once (assisted digging and bots). Returns the depth now missing.
 func stroke(hand: int, at: Vector3, toward: Vector3, amount := 1.0) -> float:
 	var k := soft(at) * amount
 	if k <= 0.0:
@@ -154,4 +154,4 @@ func update(delta: float, speed: float) -> void:
 
 
 func reset(v := 0.0) -> void:
-	_goal = v; buried = v; _in = [false, false]; _took = [0.0, 0.0]; _pull = [0.0, 0.0]
+	_goal = v; buried = v; _in = [false, false]; _path = [0.0, 0.0]; _took = [0.0, 0.0]; _pull = [0.0, 0.0]; _tick = [0.0, 0.0]

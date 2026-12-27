@@ -56,7 +56,18 @@ static func _bind(key: String, label: String, def: String, tip := "") -> void:
 	_e(key, label, "binding", def, tip)
 
 
-static func build() -> Array:
+static func is_steam_frame() -> bool:
+	if OS.has_feature("steam_frame") or OS.has_feature("arm64"):
+		return true
+	if DisplayServer.get_name() != "headless":
+		var gpu := RenderingServer.get_video_adapter_name().to_lower()
+		for tag in ["adreno", "turnip", "qualcomm", "snapdragon"]:
+			if gpu.contains(tag):
+				return true
+	return false
+
+
+static func build(steam_frame: bool = is_steam_frame()) -> Array:
 	_out = []
 	_sec = "Game"
 	_grp = "Survival"
@@ -67,8 +78,8 @@ static func build() -> Array:
 	_grp = "Field notes"
 	_o("aid/prompts", "Written prompts", 1, ["Off", "First nights", "Always"], "Short instructions in the field. The body, the snow and the sky tell you the rest.")
 	_b("aid/status", "Status readout", false, "Shows core temperature, energy and exposure as figures while playing.")
-	_b("aid/outline", "Mark forage and salvage", false, "Faint highlight on things within reach.")
-	_b("aid/aim", "Bolt path", false, "Draws where a bolt will fly.")
+	_b("aid/outline", "Mark forage and salvage", true, "Faint highlight on things within reach.")
+	_b("aid/aim", "Bolt path", true, "Draws where a bolt will fly.")
 	_sec = "Graphics"
 	_grp = "Quality"
 	_o("gfx/preset", "Quality preset", 2, PRESET_NAMES, "Sets the options below at once. Changing one afterwards switches to Custom.")
@@ -91,8 +102,6 @@ static func build() -> Array:
 	_o("perf/refresh_rate", "Headset refresh rate", 0, ["Headset default", "72 Hz", "80 Hz", "90 Hz", "120 Hz", "144 Hz"], "Used if your headset supports it.")
 	_b("perf/dynamic_res", "Dynamic resolution", true, "Lowers resolution for a moment instead of dropping frames.")
 	_o("perf/foveation", "Foveated rendering", 0, ["Off", "Low", "Medium", "High"], "Less detail at the edge of view. Leave Off if your headset flickers.")
-	_b("perf/vsync", "Vertical sync", true, "Desktop play only.")
-	_o("perf/window_mode", "Window mode", 0, ["Windowed", "Borderless full screen", "Exclusive full screen"], "How the desktop window is shown.")
 	_o("perf/overlay", "Performance overlay", 0, ["Off", "FPS", "Detailed"], "Frame rate, frame times and draw calls.")
 	_sec = "VR"
 	_grp = "Movement"
@@ -117,30 +126,6 @@ static func build() -> Array:
 	_bind("ctl/vr_menu", "Menu", "menu_button:any")
 	_b("ctl/haptics", "Vibration", true, "Feel the string, the snow and footsteps overhead.")
 	_r("ctl/haptics_strength", "Vibration strength", 0.8, [0.0, 1.0, 0.05], "", "Overall intensity.", {pct = true, needs = "ctl/haptics"})
-	_grp = "Mouse and keyboard"
-	_r("ctl/mouse_sens", "Mouse sensitivity", 1.0, [0.1, 4.0, 0.05], "x", "Look speed.")
-	_b("ctl/mouse_invert", "Invert mouse Y", false, "Moving the mouse up looks down.")
-	_r("ctl/fov", "Field of view", 75.0, [60.0, 100.0, 1.0], "°", "Desktop only.")
-	_bind("ctl/key_forward", "Move forward", "key:W")
-	_bind("ctl/key_back", "Move back", "key:S")
-	_bind("ctl/key_left", "Move left", "key:A")
-	_bind("ctl/key_right", "Move right", "key:D")
-	_bind("ctl/key_run", "Run", "key:Shift")
-	_bind("ctl/key_crouch", "Crouch", "key:C")
-	_bind("ctl/key_prone", "Lie down", "key:Z")
-	_bind("ctl/key_fire", "Shoot / strike", "mouse:1")
-	_bind("ctl/key_aim", "Aim", "mouse:2")
-	_bind("ctl/key_work", "Span and load (hold)", "key:R")
-	_bind("ctl/key_use", "Take / use", "key:E")
-	_bind("ctl/key_dig", "Dig (hold)", "key:F")
-	_bind("ctl/key_bury", "Cover yourself with snow (hold)", "key:X")
-	_bind("ctl/key_eat", "Eat", "key:Q")
-	_bind("ctl/key_twig", "Breathe through the twig", "key:V")
-	_bind("ctl/key_warm", "Shiver to keep warm (hold)", "key:G")
-	_bind("ctl/key_bow", "Mättääjä", "key:1")
-	_bind("ctl/key_skillet", "Skillet", "key:2")
-	_bind("ctl/key_hands", "Empty hands", "key:3")
-	_bind("ctl/key_head", "Change bolt head", "key:T")
 	_sec = "Sound"
 	_grp = "Volume"
 	_r("audio/master", "Master", 0.9, [0.0, 1.0, 0.05], "", "Everything.", {pct = true})
@@ -150,18 +135,25 @@ static func build() -> Array:
 	_r("audio/ui", "Menus", 0.6, [0.0, 1.0, 0.05], "", "Paper and pencil.", {pct = true})
 	_grp = "Sound"
 	_o("audio/directorate", "Directorate speaks", 0, ["English", "Finnish"], "Language of the machines.")
-	_b("audio/mute_unfocused", "Mute in background", true, "Silent when the window is not focused, unless you are in VR.")
 	_sec = "Accessibility"
 	_grp = "Sight and sound"
 	_b("access/captions", "Captions", true, "Writes out speech.")
 	_b("access/sound_captions", "Sound captions", false, "Also names important sounds and where they came from.")
 	_r("access/text_scale", "Text size", 1.0, [0.8, 1.6, 0.05], "x", "Menus, notebook and captions.")
 	_b("access/reduce_flashes", "Reduce flashes", false, "Softens lidar, sparks and searchlight sweeps.")
-	_b("access/reduce_motion", "Reduce camera motion", false, "No head bob, trembling or shake.")
+	_b("access/reduce_motion", "Reduce camera motion", true, "Steadies hands and reduces weapon sway.")
 	_grp = "Play"
-	_b("access/easy_span", "Light bowstring", false, "The bow spans with half the pull, and with one hand on the string.")
-	_b("access/no_shake", "Warm up without shaking", false, "Shivering works by holding both grips still, instead of shaking your arms.")
+	_b("access/easy_span", "Light bowstring", true, "The bow spans with half the pull, and with one hand on the string.")
+	_b("access/no_shake", "Warm up without shaking", true, "Shivering works by holding both grips still, instead of shaking your arms.")
 	_r("ui/menu_distance", "VR menu distance", 1.6, [0.8, 4.0, 0.1], "m", "How far away the menu is.")
+	if steam_frame:
+		for e in _out:
+			if e.key == "gfx/preset":
+				e.default = 0
+			elif PRESET_KEYS.has(e.key):
+				e.default = PRESET_KEYS[e.key][0]
+			elif e.key == "perf/refresh_rate":
+				e.default = 3
 	return _out
 
 

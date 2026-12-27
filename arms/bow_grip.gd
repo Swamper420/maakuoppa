@@ -10,7 +10,7 @@ var offset := Vector3.ZERO             # where it took hold, in the bow's frame
 func _init() -> void:
 	pose = &"cradle"
 	reach = 0.055
-	break_distance = 0.34
+	break_distance = 0.60
 
 
 func grab_distance(palm: Vector3, i: int) -> float:

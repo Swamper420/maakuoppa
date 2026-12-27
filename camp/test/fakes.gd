@@ -13,6 +13,7 @@ class Man extends Node3D:
 	var goal := Vector3.INF
 	var pace := 3.0
 	var things: Array = []
+	var held_items: Array = [null, null]
 	var still := 1.0
 	var warmed := 0.0
 	func place(x: Transform3D, s := 0) -> void:
@@ -25,12 +26,25 @@ class Man extends Node3D:
 	func stillness() -> float: return still
 	func heat_signature() -> float: return 0.1 if still > 0.5 else 0.6
 	func carried() -> Array: return things
+	func give(t: Node3D, hand := -1) -> bool:
+		if hand >= 0:
+			if held_items[hand] != null:
+				return false
+			held_items[hand] = t
+			if t not in things:
+				things.append(t)
+			return true
+		return stow(t)
+	func drop(hand: int) -> void:
+		if hand >= 0 and hand < 2:
+			held_items[hand] = null
 	func stow(t: Node3D) -> bool:
 		things.append(t)
 		return true
 	func strip() -> Array:
 		var o := things
 		things = []
+		held_items = [null, null]
 		return o
 	func save_state() -> Dictionary: return {body = body.duplicate()}
 	func load_state(d: Dictionary) -> void: body.merge(d.get("body", {}), true)

@@ -30,7 +30,7 @@ func _ready() -> void:
 			var a := r * (SEGS + 1) + s; var b := a + SEGS + 1
 			for i in [a, b, a + 1, a + 1, b, b + 1]: st.add_index(i)
 	rim.mesh = st.commit()
-	mat.shader = preload("res://player/shaders/veil.gdshader"); mat.render_priority = 120
+	mat.shader = preload("res://player/shaders/veil.gdshader"); mat.render_priority = 88
 	mat.set_shader_parameter("noise_tex", load("res://player/tex/noise.png"))
 	rim.material_override = mat; rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rim.custom_aabb = AABB(Vector3.ONE * -3, Vector3.ONE * 6); rim.visible = false; rim.layers = Defs.R_VIEW
@@ -39,10 +39,11 @@ func _ready() -> void:
 	var bm := ShaderMaterial.new(); bm.shader = preload("res://player/shaders/burrow.gdshader")
 	bm.set_shader_parameter("noise_tex", load("res://player/tex/noise.png"))
 	burrow.material_override = bm; burrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; burrow.layers = Defs.R_VIEW
-	bm.render_priority = 100
+	bm.render_priority = 85   # below captions and the pause panel
 	burrow.custom_aabb = AABB(Vector3.ONE * -1.2, Vector3.ONE * 2.4); burrow.visible = false
 	twig = MeshInstance3D.new(); twig.name = "Twig"; add_child(twig); twig.top_level = true; twig.mesh = _twig_mesh(); twig.visible = false
 	var tm := ShaderMaterial.new(); tm.shader = preload("res://player/shaders/twig.gdshader"); tm.set_shader_parameter("noise_tex", load("res://player/tex/noise.png"))
+	tm.render_priority = 86   # above the burrow shell, below rim and menus
 	twig.material_override = tm; twig.layers = Defs.R_VIEW; twig.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -76,7 +77,7 @@ func _burrow_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var nu := 72; var nv := 40
 	for y in nv + 1:
-		var e := lerpf(-1.45, 1.45, float(y) / nv)
+		var e := lerpf(-PI * 0.495, PI * 0.495, float(y) / nv)
 		for x in nu + 1:
 			var a := float(x) / nu * TAU
 			var d := Vector3(sin(a) * cos(e), sin(e), -cos(a) * cos(e))
@@ -89,10 +90,18 @@ func _burrow_mesh() -> ArrayMesh:
 
 
 func clear() -> void:
-	flash = 0.0; _wall = 0.0
+	flash = 0.0; wall = 0.0; _wall = 0.0; tunnel = 0.0; _tunnel = 0.0; _frost = 0.0
 
 
 func blink() -> void: _wall = 1.0
+
+
+func sync_head() -> void:
+	if rim.visible: rim.global_transform = player.head()
+	if twig.visible: twig.global_transform = player.head() * Transform3D(Basis(Vector3.UP, 0.10) * Basis(Vector3.RIGHT, 0.10), Vector3(0.012, -0.080, -0.055))
+	if burrow.visible:
+		_at = player.head_position()
+		burrow.global_transform = Transform3D(Basis(Vector3.UP, _yaw), _at)
 
 
 func update(delta: float, ko: float) -> void:
@@ -116,9 +125,7 @@ func update(delta: float, ko: float) -> void:
 	var bur: float = player.digger.buried
 	if burrow.visible != (bur > 0.02): burrow.visible = bur > 0.02; _at = player.head_position(); _yaw = player.yaw
 	if burrow.visible:
-		var h: Vector3 = player.head_position()
-		_at = _at.lerp(h, 1.0 - exp(-delta * 5.0)) if _at.distance_to(h) < 0.5 else h
+		_at = player.head_position()
 		_yaw = lerp_angle(_yaw, player.yaw, 1.0 - exp(-delta * (0.6 if absf(angle_difference(_yaw, player.yaw)) < 0.7 else 2.5)))
 		burrow.global_transform = Transform3D(Basis(Vector3.UP, _yaw), _at)
 		(burrow.material_override as ShaderMaterial).set_shader_parameter("cover", bur)
-		(burrow.material_override as ShaderMaterial).set_shader_parameter("above", clampf(_at.y - player.land.surface_y(_at.x, _at.z), 0.09, 0.4))

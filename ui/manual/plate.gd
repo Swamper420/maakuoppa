@@ -12,6 +12,10 @@ var _rng := RandomNumberGenerator.new()
 static var _plates := {}
 
 
+static func clear_cache() -> void:
+	_plates.clear()
+
+
 static func plate(name_: String) -> Array:          # [Texture2D, anchors] or []
 	if not _plates.has(name_):
 		var p := "res://ui/manual/plates/%s.png" % name_
@@ -136,12 +140,16 @@ func _cold() -> void:
 			x += 12.0
 		_t(e[1], Vector2(o.end.x, y - 7), 16, "text", 1)
 	for c: Array in [[-14.0, "−14 °C", 5.4], [-34.0, "−34 °C", 2.9]]:
-		var severity := pow((33.0 - float(c[0])) / 47.0, 1.9)
+		var severity := pow(maxf(33.0 - float(c[0]), 1.0) / 47.0, 1.75)
 		var t := 0.0
 		var deg := 36.9
 		var pts := [at.call(0.0, deg)]
-		while t < 600.0 and deg > 30.0:
-			deg += (0.0045 - 0.0082 * severity * (1.0 + 1.05 * minf(t / 45.0, 1.0))) * 5.0
+		while t < 840.0 and deg > 30.0:
+			var own := smoothstep(35.6, 34.0, deg) * smoothstep(30.5, 32.5, deg) * 0.35
+			var fed := lerpf(0.6, 1.0, smoothstep(30.0, 33.0, deg))
+			var made := (0.0045 + 0.0088 * own) * fed
+			var lost := 0.0082 * severity * (1.0 + 1.05 * minf(t / 45.0, 1.0))
+			deg += (made - lost) * 5.0
 			t += 5.0
 			pts.append(at.call(t / 60.0, maxf(deg, 30.0)))
 		_l(pts, 2.6)

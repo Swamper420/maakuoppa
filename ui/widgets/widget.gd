@@ -7,10 +7,12 @@ signal activated
 const Look := preload("res://ui/look.gd")
 
 var hovered := false
+var _pressed := false
 var on_board := false            # lies on the dark board instead of on paper
 var disabled := false:
 	set(v):
 		disabled = v
+		if v: _pressed = false
 		focus_mode = FOCUS_NONE if v else FOCUS_ALL
 		queue_redraw()
 
@@ -35,6 +37,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_THEME_CHANGED:
 		update_minimum_size()
 		queue_redraw()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		_pressed = false
 
 
 func ink() -> Color:
@@ -54,9 +58,17 @@ func click(_p: Vector2) -> void: accept()
 func _gui_input(e: InputEvent) -> void:
 	if disabled:
 		return
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
-		accept_event()
-		click(e.position)
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed:
+			_pressed = true
+			queue_redraw()
+			accept_event()
+		elif _pressed:
+			_pressed = false
+			queue_redraw()
+			accept_event()
+			if Rect2(Vector2.ZERO, size).has_point(e.position):
+				click(e.position)
 		return
 	var used := false
 	if e.is_action_pressed("ui_left", true): used = step(-1)

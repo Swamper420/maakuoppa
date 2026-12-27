@@ -1,17 +1,15 @@
 shader_type spatial;
 // Packed snow close around his face, with one gap in front. A shell in the world, not on the lens: both eyes see the same edge at the
 // same place. VERTEX comes in as a direction; UV is that direction (yaw, elevation). Light comes through where the snow is thin.
-render_mode cull_disabled, depth_draw_never, specular_disabled, shadows_disabled;
+render_mode cull_disabled, depth_draw_never, depth_test_disabled, specular_disabled, shadows_disabled;
 uniform float cover = 0.0;
-uniform float above = 0.10;              // eyes above the snow surface: under the chin the shell stays nearer than the ground
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 varying vec3 dir;
 
 float radius(vec3 d) {
 	vec3 w = abs(d); w /= w.x + w.y + w.z;
 	float l = textureLod(noise_tex, d.yz * 0.30 + 0.1, 3.0).r * w.x + textureLod(noise_tex, d.xz * 0.30 + 0.4, 3.0).r * w.y + textureLod(noise_tex, d.xy * 0.30 + 0.7, 3.0).r * w.z;
-	float r = 0.36 + 0.07 * (l - 0.5);
-	return min(r, max(above * 0.82, 0.07) / max(-d.y, 0.05));
+	return 0.26 + 0.04 * (l - 0.5);
 }
 void vertex() {
 	dir = VERTEX;
@@ -20,7 +18,7 @@ void vertex() {
 }
 void fragment() {
 	vec3 d = normalize(dir);
-	float yaw = atan(d.x, -d.z), el = asin(clamp(d.y, -1.0, 1.0));
+	float yaw = atan(d.x, abs(d.z) < 1e-5 && abs(d.x) < 1e-5 ? 1e-5 : -d.z), el = asin(clamp(d.y, -1.0, 1.0));
 	vec2 a = vec2(yaw, el);
 	// one gap, wide and low, narrowing with every armful; its edge crumbles only by a grain or two
 	float w = mix(3.0, 0.74, smoothstep(0.0, 0.85, cover)), lo = mix(-1.5, -0.16, smoothstep(0.0, 0.55, cover)), hi = mix(1.6, 0.25, smoothstep(0.25, 1.0, cover));

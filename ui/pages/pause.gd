@@ -11,19 +11,21 @@ func _init() -> void:
 
 
 func hints() -> Array:
-	return [["choose", "Choose"], ["accept", "Confirm"], ["back", "Continue"]]
+	return [["choose", "Choose"], ["accept", "Confirm"], ["scroll", "Scroll"], ["back", "Continue"]]
 
 
 func build() -> void:
 	var left := sheet(Rect2(254, 144, 460, 572), 30)
 	left.add_child(Look.label("Halted", "Head"))
 	left.add_child(Look.gap(16))
+	var item_px := minf(24.0, 34.0 / Look.text_scale)
 	var add := func(t: String, cb: Callable) -> Control:
-		var i := item(t, cb, {px = 25.0})
+		var i := item(t, cb, {px = item_px})
 		i.name = t.replace(" ", "")
 		left.add_child(i)
 		return i
 	_first = add.call("Continue", func() -> void: menu.closed.emit())
+	add.call("Notebook and map", func() -> void: menu.go("notebook"))
 	add.call("Settings", func() -> void: menu.go("settings"))
 	add.call("Field manual", func() -> void: menu.go("manual"))
 	left.add_child(Look.gap(20))
@@ -67,12 +69,14 @@ func build() -> void:
 
 
 func _leave(what: StringName) -> void:
-	Game.paused = false
-	menu.closed.emit()
 	if Facts.camp() and Facts.camp().has_method(what):
+		menu.closed.emit()
 		Facts.camp().call(what)
-	elif what == &"quit_to_menu":
-		Game.set_state(Game.State.MENU)
+	else:
+		menu.closed.emit()
+		Game.paused = false
+		if what == &"quit_to_menu":
+			Game.set_state(Game.State.MENU)
 
 
 func first_focus() -> Control:

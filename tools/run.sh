@@ -9,7 +9,7 @@ while [[ $# -gt 0 && "$1" != "--" ]]; do case "$1" in
   --scene) extra+=("$2"); shift;; --script) extra+=(--script "$2"); shift;; --size) size=$2; shift;; *) extra+=("$1");; esac; shift; done
 [[ "${1:-}" == "--" ]] && shift
 [[ $gpu == 1 ]] && { tools/display.sh || exit 1; }
-if [[ $vr == 1 ]]; then export XR_RUNTIME_JSON=$MONADO/openxr_monado-dev.json; exec 7>"$DEV/vr.lock"; flock 7; else set -- --flat "$@"; fi
+if [[ $vr == 1 ]]; then export XR_RUNTIME_JSON=$MONADO/openxr_monado-dev.json; exec 7>"$DEV/vr.lock"; flock 7; fi
 while :; do for i in 1 2 3; do exec 6>"$DEV/slot$i.lock"; flock -n 6 && break 2; done; sleep .3; done
 export WAYLAND_DISPLAY=$GAME_DISPLAY DISPLAY=
 timeout "${T:-90}" godot "${engine[@]}" --audio-driver Dummy --resolution "$size" "${extra[@]}" -- --fresh-settings "$@"

@@ -5,8 +5,8 @@ extends RefCounted
 
 const LIST := [
 	{id = &"sling", name = "Sling", tier = 1, needs = &"", where = "bow", bit = 7,
-		cost = {&"wire": 2}, stat = {ready = 0.5},
-		text = "Braided wire faced with birch bark. The bow comes off the back in half the time."},
+		cost = {&"wire": 2}, stat = {ready = 0.5, steady = 0.4, span = -0.12, load = -0.25},
+		text = "Braided wire faced with birch bark. Braces the stock for steadier aim, quicker handling, and faster loading."},
 	{id = &"second_leaf", name = "Second ski leaf", tier = 1, needs = &"", where = "bow", bit = 1,
 		cost = {&"wood": 2, &"wire": 3}, stat = {speed = 6.0, pull = 0.15},
 		text = "A shorter leaf from the tail of the same ski, lashed in front of the first. The bolt leaves 6 m/s faster; the pull is heavier."},

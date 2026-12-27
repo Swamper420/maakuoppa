@@ -11,7 +11,7 @@ var _first: Control
 
 
 func hints() -> Array:
-	return [["choose", "Choose"], ["accept", "Confirm"]]
+	return [["choose", "Choose"], ["accept", "Confirm"], ["scroll", "Scroll"]]
 
 
 func on_back() -> bool:
@@ -97,7 +97,7 @@ func _lived() -> void:
 	Look.fill(v)
 	rd.add_child(v)
 	cols.add_child(rd)
-	var out := _hour() - 20.0
+	var out := maxf(_hour() - 20.0, 0.0)
 	_line(v, "Hours", Look.duration(out), "20:00 to %s" % Look.hour(_hour()))
 	var ate := roundi(float(r.get("eaten_kcal", 0.0)))
 	var need := roundi(float(r.get("needed_kcal", 900.0)))
@@ -134,7 +134,7 @@ func _lived() -> void:
 		var j := Facts.journal()
 		text = str(j[-1].get("text", "")) if j.size() else ""
 	var e := Look.label(text, "Hand", true)
-	e.add_theme_constant_override("line_spacing", roundi(-7 * Look.text_scale))
+	e.add_theme_constant_override("line_spacing", roundi(-4 * Look.text_scale))
 	jr.add_child(e)
 	right.add_child(Look.gap(20))
 	_answers(right, ["Sleep", &"next_night"], Rect2())

@@ -1,26 +1,32 @@
-# Handoff, 2026-12-27
+# Project Status & Handoff
 
-Eight agents built one module each and were stopped mid-work to save tokens. Continue from the files; do not start over.
+Maakuoppa is a **VR-only (OpenXR)** first-person survival game built in Godot 4.7.2 (Mobile renderer, Jolt). All eight modules are integrated and run together in VR and in headless automated tests.
 
-## Checked at the stop
-* All eight modules boot together on desktop, title screen and first 22 s of night 1, with no script or shader errors.
-* Module tests pass (`tests/all.sh`; Player's walk test after repairing a half-finished edit in `player/desk_rig.gd`). They cover parts, not a whole night.
+## Completed Systems
+* **VR Player Rig (`player/vr_rig.gd`, `player/vr_controller.gd`, `player/vr_actions.gd`)**: OpenXR tracking, room-scale + stick movement, snap/smooth/off turning, physical + button stance (short-press crouch / hold prone), hand tracking, digging/burying, shivering, mittens toggle, physical wrist watch & strap thermometer (`player/watch.gd`), and `player/bot_rig.gd` for headless test automation only.
+* **World & Atmosphere (`world/`, `atmosphere/`)**: Kainuu terrain, snow clipmap with tracks/holes, wind/snowfall, moon/searchlight/lidar lighting, and lazy-follow 3D performance overlay (`atmosphere/overlay.gd`).
+* **Arms (`arms/`)**: Mättääjä-3000 crossbow (two-handed spanning + assisted hold-to-load), bolts with ceramic/carbon/cell heads, cast-iron skillet, loose items/salvage, and workbench upgrades.
+* **Machines (`machines/`)**: Thermal drones, Hunter-Killers, lidar sweeps, track-following, audio/thermal sensing, weak points, alert escalation, and sweep lines.
+* **Camp (`camp/`)**: Dugout interior/exterior, hatch, firing slit, workbench, bunk, food tin, stash, journal, and Nights 1–8+ campaign flow with save/load.
+* **VR UI (`ui/`)**: Curved OpenXR laser & poke menu panel (~62° FOV), release-to-click buttons, smooth slider dragging, hover highlights, centered title screen, scannable workbench page, field manual with synced cold chart and VR control reference, lazy-follow captions, and forearm `aid/status` readout.
+* **Audio (`audio/`)**: Positional SFX, forest ambience, and Directorate voice lines.
 
-## Not checked
-* **Nobody has played a night through.** Food, ridge, roof, shot, skillet, wreck and bunk are only covered by Camp's test with fakes.
-* Nights 2 to 7, the economy, the look of the dugout, machines and crossbow in the integrated game, the sound of anything, frame rate, exports, CI.
+## Verification & Testing
+```bash
+# Headless module & campaign tests (parallel)
+bash tests/all.sh
 
-## Missing or broken, most important first
-1. **VR: `player/vr_rig.gd` does not exist**, so the game fails with a headset. `player/player.gd:82` loads it; `desk_rig.gd` shows the interface. Base it on
-   `godot-vr-steam-frame/player/vr_rig.gd`, which has the real headset fixes. The unused `vr/*`, `ctl/deadzone` and `access/no_shake` settings belong to it.
-2. A bot playthrough of night 1 (`Player.bot_input`, `Camp.skip_to`), then nights 2 to 7.
-3. `tests/check_settings.sh` fails until the VR rig is there, and so will CI. `game/difficulty` and `gfx/preset` are false alarms: core uses them.
-4. Credits for all modules were written from the bake scripts at the stop; keep them up to date when adding assets.
-5. Interrupted: Player, the watch glance pose and more visible knitted cuffs. Arms, print atlas not bound on the ski paint, banding in the tar. Camp, first look at the room.
-   UI, bowstring in the manual's plate, the cold chart, the loading card. Audio, first working version landed, quality not reviewed. World, place models and near trees.
-6. Seen in screenshots: a hard dark vertical edge at the left of the gap in the buried view. Title screen brightness and faint grey text need another look.
-7. Budgets are unmeasured in the integrated game (`--bench=6`).
+# Verify every setting in core/settings_schema.gd is consumed
+bash tests/check_settings.sh
 
-## Working here
-[DESIGN.md](DESIGN.md), then [ARCHITECTURE.md](ARCHITECTURE.md). `tools/run.sh` renders off-screen through `kwin_wayland`; `tools/monado.sh start` gives a simulated headset
-if `~/.cache/maakuoppa-dev/monado` holds a Monado build. Baking scripts need Python with numpy, scipy, pillow and soundfile.
+# Targeted UI tests
+tools/run.sh --headless --script res://ui/test/compile_test.gd
+tools/run.sh --headless --script res://ui/test/panel_test.gd
+
+# Off-screen VR run via simulated Monado OpenXR runtime
+tools/monado.sh start
+tools/run.sh --vr -- --night=1 --shot=/tmp/night1.png --shot-after=5
+```
+
+## Working Here
+Read [DESIGN.md](DESIGN.md) and [ARCHITECTURE.md](ARCHITECTURE.md). `tools/run.sh` renders off-screen through `kwin_wayland`; `tools/monado.sh start` provides a simulated OpenXR headset if `~/.cache/maakuoppa-dev/monado` holds a Monado build. Baking scripts under `<module>/tools/` require Python with numpy, scipy, pillow, and soundfile.

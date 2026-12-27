@@ -12,6 +12,9 @@ var label: Label
 var widget: Control
 var undo: Control
 var _lit := false
+var _row_hover := false
+var _widget_hover := false
+var _undo_hover := false
 
 
 static func needs_met(e: Dictionary) -> bool:
@@ -63,20 +66,31 @@ func setup(e: Dictionary, menu: Control, widget_w: float) -> Control:
 			s.format = func(v: float) -> String: return text_of(e, v)
 			widget = s
 	widget.name = "Widget"
-	widget.custom_minimum_size = Vector2(widget_w, 40.0 * maxf(1.0, Look.text_scale))
+	widget.custom_minimum_size = Vector2(widget_w, 48.0 * maxf(1.0, Look.text_scale))
 	widget.size_flags_vertical = SIZE_SHRINK_CENTER
 	widget.accessibility_name = e.label
 	widget.accessibility_description = e.tip
-	widget.value_changed.connect(func(v: Variant) -> void: Settings.put(e.key, v))
+	widget.value_changed.connect(func(v: Variant) -> void:
+		if e.type == "binding" and Bindings.conflicts(e.key, v):
+			menu.ask(e.label, "That button is in use. Choose a different button.", [["Back", Callable()]])
+			return
+		Settings.put(e.key, v))
 	add_child(Look.pad(Look.hbox(10, [label, undo, widget]), 16, 1, 6, 1))
-	var on := func(v: bool) -> void:
-		_lit = v
-		if v: attended.emit(self)
-		queue_redraw()
-	widget.focus_entered.connect(on.bind(true))
-	widget.focus_exited.connect(on.bind(false))
-	mouse_entered.connect(func() -> void: attended.emit(self))
-	widget.mouse_entered.connect(func() -> void: attended.emit(self))
+	var update_lit := func(emit: bool) -> void:
+		var v: bool = _row_hover or _widget_hover or _undo_hover or widget.has_focus()
+		if v != _lit:
+			_lit = v
+			queue_redraw()
+		if emit:
+			attended.emit(self)
+	widget.focus_entered.connect(update_lit.bind(true))
+	widget.focus_exited.connect(update_lit.bind(false))
+	mouse_entered.connect(func() -> void: _row_hover = true; update_lit.call(true))
+	mouse_exited.connect(func() -> void: _row_hover = false; update_lit.call(false))
+	widget.mouse_entered.connect(func() -> void: _widget_hover = true; update_lit.call(true))
+	widget.mouse_exited.connect(func() -> void: _widget_hover = false; update_lit.call(false))
+	undo.mouse_entered.connect(func() -> void: _undo_hover = true; update_lit.call(true))
+	undo.mouse_exited.connect(func() -> void: _undo_hover = false; update_lit.call(false))
 	refresh()
 	return self
 

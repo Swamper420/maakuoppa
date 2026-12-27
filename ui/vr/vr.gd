@@ -2,12 +2,11 @@ extends Node3D
 ## VR host of the menu: curved panel, a laser from either hand, fingertip, stick scrolling. Reads poses and buttons straight from
 ## the XR trackers, so it works with any player rig, or none, and while the game is paused.
 
-const Look := preload("res://ui/look.gd")
 const Widget := preload("res://ui/widgets/widget.gd")
 const Bindings := preload("res://ui/bindings.gd")
 const PX := Vector2i(1600, 900)
 const DENSITY := 1.5
-const WIDTH_PER_M := 1.16       # panel width per metre of distance: the menu fills the same angle at any distance
+const WIDTH_PER_M := 1.12       # panel width per metre of distance (~62° horizontal FOV): fits inside the lens sweet spot
 const CURVE := 2.4
 const HANDS: Array[StringName] = [&"left_hand", &"right_hand"]
 
@@ -64,6 +63,8 @@ func setup(m: Control, viewport: SubViewport) -> void:
 	mat = ShaderMaterial.new()
 	mat.shader = preload("res://ui/vr/panel.gdshader")
 	mat.set_shader_parameter("tex", vp.get_texture())
+	# Pausing beside a wall or inside a snowdrift must never hide the controls.
+	mat.set_shader_parameter("reach", 0.001)
 	mat.render_priority = 100
 	panel = _mesh(mat)
 	for i in 2:
@@ -81,7 +82,8 @@ func setup(m: Control, viewport: SubViewport) -> void:
 		dot.mesh = q
 		hands.append({laser = laser, dot = dot, pose = Transform3D(), valid = false, trigger = true, value = 0.0, stick = Vector2.ZERO, back = false, was_back = true,
 			poke = false, poke_ready = false})
-	active = int(Settings.value("vr/dominant_hand"))
+	Settings.watch("vr/dominant_hand", self, func(v: int) -> void:
+		if not _down: active = v)
 	Settings.watch("ui/menu_distance", self, func(_v: Variant) -> void:
 		if open: recenter(false))
 	_rebuild(1.6)
@@ -140,13 +142,18 @@ func show_panel() -> void:
 	_alpha = 0.0
 	set_process(true)
 	recenter(true)
+	vp.notification(Viewport.NOTIFICATION_VP_MOUSE_ENTER)
 	for h in hands:              # a trigger that was already held does not click
 		h.trigger = true
 		h.was_back = true
+		h.poke = false
+		h.poke_ready = false
 
 
 func hide_panel() -> void:
 	_release()
+	_hover = null
+	vp.notification(Viewport.NOTIFICATION_VP_MOUSE_EXIT)
 	open = false
 	visible = false
 	set_process(false)
@@ -154,6 +161,7 @@ func hide_panel() -> void:
 
 ## The panel without hands: a card that is only read, and faded from outside.
 func linger() -> void:
+	recenter(true)
 	visible = true
 	for h in hands:
 		h.laser.visible = false
@@ -174,21 +182,9 @@ func recenter(instant := true) -> void:
 		fwd = t.basis.y * (1.0 if fwd.y < 0.0 else -1.0)
 	fwd.y = 0.0
 	fwd = fwd.normalized()
-	var want: float = float(Settings.value("ui/menu_distance"))
-	var dist := want
-	var space := get_world_3d().direct_space_state
-	if space:                    # never inside a wall or a trunk: nearer, and smaller to match
-		for off in [0.0, -0.3, 0.3]:
-			var d := fwd.rotated(Vector3.UP, off)
-			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(t.origin, t.origin + d * (want + 0.3), Defs.L_SOLID))
-			if hit:
-				dist = minf(dist, maxf(0.7, t.origin.distance_to(hit.position) * cos(off) - 0.12))
+	var dist := float(Settings.value("ui/menu_distance"))
 	_rebuild(dist)
 	var pos := t.origin + fwd * dist + Vector3.DOWN * 0.08 * dist
-	# lying on the belly the lower half would be under the snow
-	if not Game.ask(Game.camp, &"inside", [t.origin], false):
-		var g: float = Game.ask(Game.world, &"ground_height", [pos.x, pos.z], -INF)
-		pos.y = maxf(pos.y, minf(g + height * 0.5 + 0.05, t.origin.y + 0.75 * dist))
 	_goal = Transform3D(Basis.looking_at(pos - t.origin, Vector3.UP), pos)
 	_placed_eye = t.origin
 	_away = 0.0
@@ -226,6 +222,7 @@ func _follow(delta: float) -> void:
 
 func _read(hand: int, d: Dictionary, delta: float) -> void:
 	d.valid = false
+	d.value = 0.0
 	if simulated.has(hand):
 		var s: Dictionary = simulated[hand]
 		d.pose = s.pose
@@ -237,10 +234,15 @@ func _read(hand: int, d: Dictionary, delta: float) -> void:
 	var t := tracker(hand)
 	if t == null:
 		return
-	var p := t.get_pose("aim") if t.has_pose("aim") else t.get_pose("default")
+	var p := t.get_pose("aim") if t.has_pose("aim") else null
 	if p == null or not p.has_tracking_data:
-		return
+		p = t.get_pose("default") if t.has_pose("default") else null
+	var grip_only := p == null or not p.has_tracking_data
+	if grip_only:
+		p = t.get_pose("grip") if t.has_pose("grip") else null
+		if p == null or not p.has_tracking_data: return
 	var raw := XRServer.world_origin * p.get_adjusted_transform()
+	if grip_only: raw.basis *= Basis(Vector3.RIGHT, deg_to_rad(-55.0))
 	d.valid = true
 	# steady aim: heavy smoothing for tremor, none for real movement
 	var q := raw.basis.get_rotation_quaternion()
@@ -256,6 +258,11 @@ func _read(hand: int, d: Dictionary, delta: float) -> void:
 	var st: Variant = t.get_input("primary")
 	d.stick = st if st is Vector2 else Vector2.ZERO
 	d.back = button(hand, "by_button")
+	match t.profile:
+		"/interaction_profiles/microsoft/motion_controller", "/interaction_profiles/samsung/odyssey_controller":
+			d.back = d.back or button(hand, "grip_click") or button(hand, "primary_click")
+		"/interaction_profiles/htc/vive_controller":
+			d.back = d.back or button(hand, "grip_click") or (button(hand, "primary_click") and d.stick.y < -0.5)
 
 
 ## Ray against the curved panel: {uv, dist, pos, normal} or {}.
@@ -296,13 +303,34 @@ func _process(delta: float) -> void:
 	if menu.capture.is_valid():
 		_capture()
 		return
-	for i in 2:                  # the other hand takes over by pulling its trigger
-		if i != active and hands[i].valid and not _down and (hands[i].value > 0.6 or not hands[active].valid):
-			active = i
-	var poked := _poke(0) or _poke(1)
+	if Game.state == Game.State.LOADING:
+		_release()
+		for h in hands:
+			h.laser.visible = false
+			h.dot.visible = false
+			h.trigger = true
+			h.was_back = true
+			h.poke = false
+			h.poke_ready = false
+		return
+	for h in hands:
+		for c in Bindings.VR_CAPTURE:
+			h.erase("c_" + c)
+	# Prefer a hand actually pointing at the board. Lock a drag to that hand
+	# until release, even if the ray briefly slips off the edge.
+	if not hands[active].valid:
+		_release()
+	var hits := [{}, {}]
+	for i in 2:
+		if hands[i].valid:
+			hits[i] = ray_uv(hands[i].pose)
+	var other := 1 - active
+	if not _down and not hits[other].is_empty() and (hits[active].is_empty() or hands[other].value > 0.6):
+		active = other
+	var poked := _poke(active) or (not _down and _poke(1 - active))
 	for i in 2:
 		var h: Dictionary = hands[i]
-		var hit := ray_uv(h.pose) if h.valid and i == active and not poked else {}
+		var hit: Dictionary = hits[i] if i == active and not poked else {}
 		var on := not hit.is_empty()
 		h.laser.visible = on
 		h.dot.visible = on
@@ -314,37 +342,45 @@ func _process(delta: float) -> void:
 			_point(hit.uv, pressed, h.trigger, i)
 		elif i == active and not poked and _down and not pressed:
 			_release()
-		h.trigger = pressed
+		h.trigger = pressed or not h.valid
+		if not h.valid:
+			h.poke = false
+			h.poke_ready = false
+			h.was_back = true
+	var dz := maxf(0.18, float(Settings.value("ctl/deadzone")))
 	for i in 2:
 		var h: Dictionary = hands[i]
 		if not h.valid:
 			continue
-		if absf(h.stick.y) > 0.25:
+		if not menu.has_overlay() and absf(h.stick.y) > dz:
 			menu.scroll_by(-signf(h.stick.y) * h.stick.y * h.stick.y * 1500.0 * delta, true)
-		if h.back and not h.was_back:
-			menu.set_device("vr")
+		if h.back and not h.was_back and open:
 			menu.back()
 		h.was_back = h.back
 
 
 func _point(uv: Vector2, pressed: bool, was: bool, hand: int) -> void:
-	menu.set_device("vr")
 	var px := uv.clamp(Vector2.ZERO, Vector2.ONE) * Vector2(PX)
 	if pressed and not was:
 		_down = true
 		_press_px = px
 		_move(px)
 		_button(px, true)
-		pulse(hand, 0.4, 0.02)
+		pulse(hand, 0.25, 0.015)
 	elif _down and not pressed:
-		_button(_press_px if px.distance_to(_press_px) < 26.0 else px, false)
+		var rel := _press_px if px.distance_to(_press_px) < 26.0 else px
+		_button(rel, false)
 		_down = false
+		if vp.gui_get_hovered_control() is Widget:
+			pulse(hand, 0.4, 0.02)
 	elif _down:
 		if px.distance_to(_press_px) > 16.0 or _last_px != _press_px:   # tremor does not turn a click into a drag
 			_move(px)
 	elif px.distance_to(_last_px) > 0.6:
 		_move(px)
 	var c := vp.gui_get_hovered_control()
+	if not is_instance_valid(_hover):
+		_hover = null
 	if c != _hover:
 		_hover = c
 		menu.touch()
@@ -359,7 +395,8 @@ func _move(px: Vector2) -> void:
 	e.relative = px - _last_px if _last_px.x >= 0 else Vector2.ZERO
 	e.button_mask = MOUSE_BUTTON_MASK_LEFT if _down else 0
 	_last_px = px
-	if _down: menu.touch()
+	if _down or (is_instance_valid(_hover) and _hover is Widget):
+		menu.touch()
 	vp.push_input(e, true)
 
 
@@ -377,13 +414,13 @@ func _button(px: Vector2, down: bool) -> void:
 func _release() -> void:
 	if _down:
 		_down = false
-		_button(_last_px, false)
+		_button(Vector2(-1000, -1000), false)
 
 
 ## A fingertip on the panel, for menus within reach.
 func _poke(i: int) -> bool:
 	var h: Dictionary = hands[i]
-	if not h.valid:
+	if not h.valid or (_down and not h.poke):
 		return false
 	var l := panel.global_transform.affine_inverse() * _tip(i)
 	var uv := Vector2(atan2(l.x, radius - l.z) * radius / width + 0.5, 0.5 - l.y / height)

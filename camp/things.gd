@@ -2,7 +2,8 @@ extends Node3D
 ## What a night puts on the map: cable to strip, a cabinet to break, anchors, a box with a map, and loose loot.
 ## A thing is broken by bolt or skillet (on_hit), or worked loose by hand, which takes longer and makes no noise.
 
-const FULL_PULL := 1.5            # metres of hauling, or five presses
+const FULL_PULL := 0.4            # one short pull, or tap the trigger
+const SITE_PULL := 0.22           # pull or turn travel per heave on a site handle
 
 class Thing extends StaticBody3D:
 	var owner_: Node
@@ -36,9 +37,20 @@ class Thing extends StaticBody3D:
 
 var camp: Node
 var _all: Array[Thing] = []
+var _site_handles: Dictionary[Node3D, Handle] = {}
+var _site_last: Dictionary[Node3D, Vector3] = {}
+var _site_pull: Dictionary[Node3D, float] = {}
 
 
 func clear() -> void:
+	for node in _site_handles:
+		var action := _site_broke.bind(node, _site_handles[node].get_meta("what"))
+		if node.is_connected(&"broke", action):
+			node.disconnect(&"broke", action)
+		_site_handles[node].queue_free()
+	_site_handles.clear()
+	_site_last.clear()
+	_site_pull.clear()
 	for t in _all:
 		t.queue_free()
 	_all.clear()
@@ -65,15 +77,76 @@ func _built(d: Dictionary) -> bool:
 		&"power": node = Game.ask(Game.world, &"depot_cabinet", [], null)
 		&"anchor": node = Game.ask(Game.world, &"uplink_anchor", [int(str(d.id).right(1)) - 1], null)
 	if node is Node3D and node.has_signal(&"broke"):
-		for c in node.get_signal_connection_list(&"broke"):
-			if c.callable.get_object() == self:
-				node.disconnect(&"broke", c.callable)
+		var h := Handle.new()
+		h.set_meta("what", d.what)
+		h.set_meta("target_body", node)
+		h.label = "Pull the feed" if d.what == &"power" else "Turn the shackle"
+		h.reach = 0.4
+		h.break_distance = 1.0
+		add_child(h)
+		h.global_position = node.global_position + Vector3.UP * 0.15
+		h.taken.connect(_site_taken.bind(node))
+		h.moved.connect(_site_moved.bind(node))
+		h.pressed.connect(_force.bind(node))
+		_site_handles[node] = h
+		_site_last[node] = Vector3.INF
+		_site_pull[node] = 0.0
 		node.connect(&"broke", _site_broke.bind(node, d.what), CONNECT_ONE_SHOT)
 		return true
 	return false
 
 
+func _release_handle(h: Handle) -> void:
+	var held_hand := h.hand
+	if held_hand >= 0:
+		Game.ask(Game.player, &"drop", [held_hand])
+		if h.hand == held_hand:
+			h.let_go(held_hand, Vector3.ZERO, Vector3.ZERO)
+
+
+func _site_taken(_hand: int, node: Node3D) -> void:
+	_site_last[node] = Vector3.INF
+	_site_pull[node] = 0.0
+
+
+func _site_moved(hand: int, palm: Transform3D, _delta: float, node: Node3D) -> void:
+	if not _site_handles.has(node):
+		return
+	var h: Handle = _site_handles[node]
+	if not Game.playing() or not h.enabled:
+		_release_handle(h)
+		return
+	var last: Vector3 = _site_last.get(node, Vector3.INF)
+	if last != Vector3.INF:
+		var d := palm.origin.distance_to(last)
+		if d < 0.025:
+			return
+		Game.ask(Game.player, &"haptic", [hand, 0.18, 0.03])
+		var total: float = float(_site_pull.get(node, 0.0)) + minf(d, 0.2)
+		_site_pull[node] = total
+		while _site_pull[node] >= SITE_PULL and _site_handles.has(node) and h.enabled:
+			_site_pull[node] -= SITE_PULL
+			_force(hand, node)
+	_site_last[node] = palm.origin
+	if not h.enabled:
+		_release_handle(h)
+
+
+## Three deliberate squeezes at arm's length can substitute for swinging the skillet.
+func _force(hand: int, node: Node3D) -> void:
+	if not Game.playing() or not _site_handles.has(node) or not _site_handles[node].enabled:
+		return
+	Game.ask(Game.player, &"haptic", [hand, 0.4, 0.1])
+	Events.noise.emit(node.global_position, 8.0, &"clang")
+	var effort := float(node.get("toughness")) / 3.0 + 0.01
+	Game.ask(node, &"on_hit", [{by = &"hand", energy = effort, pos = node.global_position}])
+
+
 func _site_broke(node: Node3D, what: StringName) -> void:
+	if _site_handles.has(node):
+		var h: Handle = _site_handles[node]
+		h.enabled = false
+		_release_handle(h)
 	if not Game.playing():
 		return
 	if what == &"power":
@@ -140,12 +213,13 @@ func _make(d: Dictionary) -> Thing:
 	t.broken_mesh.visible = false
 	var h := Handle.new()
 	h.position = {&"strip": Vector3(0, 0.75, 0.2), &"power": Vector3(0.1, 0.9, 0.24), &"anchor": Vector3(0, 0.75, 0), &"map": Vector3(0, 0.5, 0.2)}[d.what]
+	h.set_meta("target_body", t)
 	h.reach = 0.2
 	h.break_distance = 1.2
 	h.label = {&"strip": "Pull the cable", &"power": "Pull the feed", &"anchor": "Turn the shackle", &"map": "Open the box"}[d.what]
 	h.moved.connect(t.moved)
 	h.taken.connect(func(_i: int) -> void: t._last = Vector3.INF)
-	h.pressed.connect(func(i: int) -> void: _advance(t, 0.21, i))
+	h.pressed.connect(func(i: int) -> void: _advance(t, 1.0, i))
 	t.add_child(h)
 	t.handle = h
 	return t
@@ -179,18 +253,20 @@ func _advance(t: Thing, amount: float, hand: int) -> void:
 		return
 	t.done = true
 	t.handle.enabled = false
+	_release_handle(t.handle)
 	t.body_mesh.visible = false
 	t.broken_mesh.visible = true
 	var tasks: RefCounted = camp.tasks
 	match t.what:
 		&"strip":
-			_give(&"wire", t)
+			_give(&"wire", t, hand)
 			camp.say(&"feeder")
 			tasks.add(&"take", 1.0, {what = t.what})
 		&"map":
 			camp.campaign.flags[&"map"] = true
+			camp.sync_dugout()
 			camp.say(&"map")
-			_give(&"wood", t)
+			_give(&"wood", t, hand)
 			tasks.add(&"take", 1.0, {what = t.what})
 		&"power":
 			_give(&"battery", t)
@@ -199,6 +275,8 @@ func _advance(t: Thing, amount: float, hand: int) -> void:
 			_anchor_off(t.global_position, _all.filter(func(o: Thing) -> bool: return o.what == &"anchor" and not o.done).size())
 
 
-func _give(kind: StringName, t: Thing) -> void:
+func _give(kind: StringName, t: Thing, hand := -1) -> void:
 	var at := Transform3D(Basis.IDENTITY, t.global_transform * Vector3(0, 0.9, 0.35))
-	Game.ask(Game.arms, &"spawn_item", [kind, at])
+	var item: Variant = Game.ask(Game.arms, &"spawn_item", [kind, at])
+	if hand >= 0 and item is Item:
+		Game.ask(Game.player, &"stow", [item])

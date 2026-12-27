@@ -14,9 +14,12 @@ func load_from(data: Resource) -> void:
 	all = data.get_meta("forage")
 
 
-func reset(night: int, start: Vector3, home: Vector3) -> void:
+func reset(night: int, start: Vector3, home: Vector3, patch: Vector3) -> void:
 	_taken.clear()
 	spots.clear()
+	# Reserve the first dig before scattering so the spacing and total still apply.
+	if night == 1:
+		spots.append({id = 9999, kind = &"puolukka", pos = patch, amount = 4, mark = HEATH})
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([1939, night])
 	var early := clampf(1.0 - (night - 1) / 6.0, 0, 1)

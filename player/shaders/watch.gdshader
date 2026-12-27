@@ -7,6 +7,7 @@ uniform sampler2D leather : repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec4 turn = vec4(0.0);           // hours, minutes, seconds, needle, radians clockwise
 uniform mat3 tilt = mat3(1.0);            // the thermometer sits further round the wrist
+uniform float flip = 0.0;                 // 0 left wrist, 1 right wrist: rotate 180 deg around +Y before sliding up the cuff
 varying flat float part;
 void vertex() {
 	part = floor(COLOR.g * 10.0 + 0.5);
@@ -17,6 +18,7 @@ void vertex() {
 	}
 	if (COLOR.b > 0.5) { VERTEX = tilt * (VERTEX + vec3(0.0, 0.0555, 0.0)); NORMAL = tilt * NORMAL; }
 	else if (part != 1.0) VERTEX.y += 0.0535;
+	if (flip > 0.5) { VERTEX.xz = -VERTEX.xz; NORMAL.xz = -NORMAL.xz; }
 	VERTEX.z += 0.030;
 }
 void fragment() {
@@ -25,9 +27,9 @@ void fragment() {
 	if (part == 1.0) { vec3 l = texture(leather, UV * vec2(3.0, 0.7)).rgb; ALBEDO = vec3(0.085, 0.048, 0.028) * (0.4 + l.b); METALLIC = 0.0; ROUGHNESS = 0.6; }
 	else if (part == 2.0 || part == 3.0) {
 		vec3 d = texture(dial, vec2(UV.x * 0.5 + (part - 2.0) * 0.5, UV.y)).rgb;
-		ALBEDO = mix(vec3(0.012, 0.012, 0.011) * (0.7 + 0.8 * d.b), vec3(0.50, 0.46, 0.35), d.r);
-		EMISSION = vec3(0.30, 0.50, 0.20) * d.g * d.r * 0.055;
+		ALBEDO = mix(vec3(0.010, 0.010, 0.010) * (0.7 + 0.8 * d.b), vec3(0.64, 0.60, 0.48), d.r);
+		EMISSION = vec3(0.34, 0.54, 0.24) * d.g * d.r * 0.14;
 		METALLIC = 0.0; ROUGHNESS = 0.5;
-	} else if (part == 4.0) { ALBEDO = vec3(0.50, 0.50, 0.38); METALLIC = 0.0; EMISSION = vec3(0.30, 0.50, 0.20) * 0.07; ROUGHNESS = 0.6; }
-	else if (part == 5.0) { ALBEDO = vec3(0.42, 0.055, 0.03); METALLIC = 0.0; EMISSION = vec3(0.05, 0.004, 0.002) * 0.3; ROUGHNESS = 0.5; }
+	} else if (part == 4.0) { ALBEDO = vec3(0.62, 0.62, 0.50); METALLIC = 0.0; EMISSION = vec3(0.34, 0.54, 0.24) * 0.16; ROUGHNESS = 0.6; }
+	else if (part == 5.0) { ALBEDO = vec3(0.62, 0.10, 0.05); METALLIC = 0.0; EMISSION = vec3(0.18, 0.025, 0.012) * 0.55; ROUGHNESS = 0.5; }
 }

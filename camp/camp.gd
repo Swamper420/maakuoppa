@@ -20,6 +20,7 @@ const DAY_KCAL := 110.0              # a day under the ground, asleep, beyond wh
 const FULL := 2300.0
 const START_BODY := {core = 36.9, energy = 1800.0, frost = {toes_l = 1, toes_r = 0, fingers_l = 0, fingers_r = 0, nose = 0}}
 const START_STASH := {&"shard": 3, &"wood": 2}
+const TIN_FOOD: Array[StringName] = [&"puolukka", &"ration", &"sammal", &"mushroom"]
 
 var campaign := {}
 var tasks := Tasks.new()
@@ -68,6 +69,7 @@ func _ready() -> void:
 	dugout.bunk_used.connect(_on_bunk)
 	dugout.notebook_used.connect(func(_h: int) -> void: Game.ask(Game.ui, &"open_notebook", ["task"]))
 	dugout.warmer_used.connect(_on_warmer)
+	dugout.tin_used.connect(_on_tin)
 	Settings.watch("game/night_length", self, func(v: Variant) -> void: _night_minutes = float(v))
 	Settings.watch("aid/prompts", self, func(v: Variant) -> void:
 		_prompts = int(v)
@@ -155,18 +157,36 @@ func retry_night() -> void:
 
 func quit_to_menu() -> void:
 	_starting += 1
-	_ending = false
+	var ticket := _starting
+	_ending = true
 	director.stop()
 	things.clear()
 	Game.paused = false
+	Game.ask(Game.ui, &"close")
+	Game.ask(Game.player, &"set_control", [false])
 	Events.prompt.emit("", 0.0)
 	Events.fade.emit(1.0, 0.4)
 	await get_tree().create_timer(0.45).timeout
+	if ticket != _starting:
+		return
 	Game.ask(Game.machines, &"clear")
 	Game.ask(Game.player, &"strip")
+	for f: StringName in [&"crossbow", &"skillet"]:
+		var weapon: Variant = Game.ask(Game.arms, f, [], null)
+		if weapon is Node3D:
+			if weapon.has_method(&"unload"):
+				var bolt: Variant = weapon.unload()
+				if bolt is Node3D:
+					Game.ask(Game.arms, &"remove_item", [bolt])
+			if weapon.has_method(&"stow"):
+				var slot_val: Variant = weapon.get("slot")
+				weapon.stow(slot_val if slot_val != null else &"back")
+			weapon.visible = false
 	Game.ask(Game.arms, &"clear_loose")
 	dugout.set_hatch(false)
 	dugout.set_shutter(false)
+	_set_in(false)
+	_ending = false
 	Game.set_state(Game.State.MENU)
 	var menu := _site(&"menu")
 	Game.ask(Game.player, &"place", [menu, Defs.Stance.STAND])
@@ -181,6 +201,9 @@ func start_night(n: int) -> void:
 	var ticket := _starting
 	_ending = false
 	Game.paused = false
+	if int(campaign.night) != n:                       # --night=N, or a tester
+		_pretend(n)
+	_night = Nights.get_night(n, campaign.seed)
 	Game.set_state(Game.State.LOADING)
 	Events.prompt.emit("", 0.0)
 	Events.fade.emit(1.0, 0.0 if Game.has_arg("shot") else 0.5)
@@ -190,16 +213,14 @@ func start_night(n: int) -> void:
 	if ticket != _starting:
 		return
 	Game.ask(Game.ui, &"close")
-	if int(campaign.night) != n:                       # --night=N, or a tester
-		_pretend(n)
-	_night = Nights.get_night(n, campaign.seed)
 	_reset_ledger()
 	place_site()
 
 	# the forest
 	Game.ask(Game.machines, &"clear")
+	Game.ask(Game.player, &"strip")
 	Game.ask(Game.arms, &"clear_loose")
-	Game.ask(Game.world, &"reset_forage", [n * 7 + int(campaign.days_extra)])
+	Game.ask(Game.world, &"reset_forage", [n + int(campaign.days_extra)])
 	Game.ask(Game.atmosphere, &"clear_tracks")
 	Game.ask(Game.atmosphere, &"set_weather", [_night.weather, 0.0])
 	_clock = 20.0
@@ -208,7 +229,6 @@ func start_night(n: int) -> void:
 	Game.ask(Game.atmosphere, &"set_hour", [_clock])
 
 	# the man and his things
-	Game.ask(Game.player, &"strip")
 	if not campaign.arms.is_empty():
 		Game.ask(Game.arms, &"load_state", [campaign.arms])
 	elif Game.arms and Game.arms.has_method(&"reset"):
@@ -217,18 +237,22 @@ func start_night(n: int) -> void:
 	_equip()
 	dugout.set_hatch(false)
 	dugout.set_shutter(false)
+	dugout.reset_handles()
 	dugout.has_warmer = _has_warmer()
 	dugout.warmer.enabled = dugout.has_warmer
-	bench.refresh()
+	dugout.warmer_on = false
+	dugout.set_weather(_night.weather)
+	sync_dugout()
 	var waking: bool = _night.get("start", &"dugout") == &"start"
+	_set_in(not waking)
 	if waking:
 		Game.ask(Game.player, &"place", [_site(&"start"), Defs.Stance.PRONE])
 		_first_drift()
 		_hold = 0.0
 	else:
 		Game.ask(Game.player, &"place", [wake_place(), Defs.Stance.STAND])
-		_hold = 240.0
-	_set_in(not waking)
+		# Do not leave a player who stays under cover waiting at dusk.
+		_hold = 0.0 if _night.tasks[0].type in [&"survive", &"sweep"] else 240.0
 	things.place(_night)
 	Game.ask(Game.machines, &"set_alert", [int(campaign.alert), &"dusk"])
 	tasks.setup(_night.tasks)
@@ -364,15 +388,46 @@ func buy(id: StringName) -> bool:
 			return false
 		if not Game.ask(Game.arms, &"install", [id], false):
 			return false
-		for k: Variant in u.cost:
-			campaign.stash[StringName(k)] = int(campaign.stash.get(StringName(k), 0)) - int(u.cost[k])
+		_pay(u.cost)
 		dugout.has_warmer = _has_warmer()
 		dugout.warmer.enabled = dugout.has_warmer
-		bench.refresh()
+		sync_dugout()
 		Events.upgrade_installed.emit(id)
 		say(&"installed")
 		return true
 	return false
+
+
+func sync_dugout() -> void:
+	if dugout:
+		dugout.sync_visuals(campaign.stash, campaign.flags)
+
+
+func _pay(cost: Dictionary) -> void:
+	for kind: StringName in cost:
+		campaign.stash[kind] -= int(cost[kind])
+
+
+func craft_bolts(head: StringName) -> bool:
+	var recipe: Dictionary = Game.ask(Game.arms, &"craft_bolts", [head], {})
+	if not recipe.get("known", false) or not can_pay(recipe.cost):
+		return false
+	if int(Game.ask(Game.arms, &"add_bolts", [head, recipe.n], 0)) <= 0:
+		return false
+	_pay(recipe.cost)
+	sync_dugout()
+	Game.ask(Game.audio, &"play", [&"camp/install", bench.work.global_position if bench and bench.work else dugout.global_position])
+	return true
+
+
+func repair() -> bool:
+	var cost: Dictionary = Game.ask(Game.arms, &"repair_cost", [], {})
+	if cost.is_empty() or not can_pay(cost) or not Game.ask(Game.arms, &"repair", [], false):
+		return false
+	_pay(cost)
+	sync_dugout()
+	Game.ask(Game.audio, &"play", [&"camp/install", bench.work.global_position if bench and bench.work else dugout.global_position])
+	return true
 
 
 func can_pay(cost: Dictionary) -> bool:
@@ -386,14 +441,16 @@ func bank(kind: StringName, n := 1) -> void:
 	campaign.stash[kind] = int(campaign.stash.get(kind, 0)) + n
 	_led.salvage[kind] = int(_led.salvage.get(kind, 0)) + n
 	tasks.add(&"bring", float(n), {kind = kind})
-	bench.refresh_stash()
+	sync_dugout()
 
 
 ## Everything carried that belongs on the shelf goes there.
-func unload() -> int:
+func unload(include_food := true) -> int:
 	var n := 0
 	for item: Variant in Game.ask(Game.player, &"carried", [], []):
-		if is_instance_valid(item) and store(item):
+		if not is_instance_valid(item) or (not include_food and Defs.item(item.kind).get("use") == "food"):
+			continue
+		if store(item):
 			n += 1
 	return n
 
@@ -404,11 +461,13 @@ func store(item: Node3D) -> bool:
 	if Defs.item(kind).get("use", "") not in ["salvage", "food"] and kind != &"wool":
 		return false
 	var held: int = item.get("hand")
-	if held >= 0:
+	if Game.player and Game.player.has_method(&"detach"):
+		Game.player.detach(item)
+	elif held >= 0:
 		Game.ask(Game.player, &"drop", [held])
-	bank(kind)
 	if kind == &"wool":
 		campaign.flags[&"wool"] = true
+	bank(kind)
 	Game.ask(Game.arms, &"remove_item", [item])
 	return true
 
@@ -504,7 +563,7 @@ func _set_in(on: bool) -> void:
 		if on:
 			Events.entered_dugout.emit()
 			_led.home_at = _clock
-			if carried_salvage() > 0:
+			if unload(false) > 0:
 				hint(&"shelf", 7.0)
 		else:
 			Events.left_dugout.emit()
@@ -598,7 +657,41 @@ func _on_bunk(_hand: int) -> void:
 func _on_warmer(_hand: int) -> void:
 	if dugout.has_warmer:
 		dugout.warmer_on = not dugout.warmer_on
-		bench.show_warmer(dugout.warmer_on)
+		sync_dugout()
+		Game.ask(Game.audio, &"play", [&"handle/metal", dugout.warmer.global_position if dugout.warmer else dugout.global_position, -8.0, 1.0])
+		say(&"warmer_on" if dugout.warmer_on else &"warmer_off")
+
+
+func _on_tin(hand: int) -> void:
+	if not Game.playing() or _ending or not _is_in():
+		return
+	var pick: StringName = &""
+	for kind: StringName in TIN_FOOD:
+		if int(campaign.stash.get(kind, 0)) > 0:
+			pick = kind
+			break
+	if pick == &"":
+		Game.ask(Game.audio, &"play", [&"handle/metal", dugout.tin.global_position if dugout.tin else dugout.global_position, -10.0, 1.25])
+		if hand >= 0:
+			Game.ask(Game.player, &"haptic", [hand, 0.15, 0.04])
+		Events.prompt.emit("The tin is empty.", 3.0)
+		return
+	campaign.stash[pick] = int(campaign.stash[pick]) - 1
+	sync_dugout()
+	var bench_xf := dugout.global_transform * Transform3D(Basis.IDENTITY, Vector3(Plan.BENCH.get_center().x, Plan.BENCH.end.y + 0.06, Plan.BENCH.get_center().z))
+	var spawn_xf := dugout.tin.global_transform if dugout.tin else bench_xf
+	var item: Variant = Game.ask(Game.arms, &"spawn_item", [pick, spawn_xf])
+	if item is Node3D:
+		var given := false
+		if hand >= 0:
+			given = bool(Game.ask(Game.player, &"give", [item, hand], false))
+		if not given:
+			var other := 1 - hand if hand >= 0 else 1
+			given = bool(Game.ask(Game.player, &"give", [item, other], false))
+		if not given and hand < 0:
+			given = bool(Game.ask(Game.player, &"give", [item, 0], false))
+		if not given:
+			item.global_transform = bench_xf
 
 
 func _has_warmer() -> bool:
